@@ -1,0 +1,5905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Spectrumlabs — Quotation System v3</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#e0e3e8;overflow:hidden;height:100vh}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:#ccc;border-radius:3px}
+input,textarea,select,button{font-family:Arial,sans-serif}
+#root{height:100vh;overflow:hidden}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback
+} = React;
+const NAV = "#0D2B5C",
+  ORG = "#E07020",
+  WHT = "#FFFFFF",
+  GRY = "#F4F6F9",
+  BRD = "#DDE2EA",
+  TXT = "#1C2333",
+  MUT = "#6B7280",
+  RED = "#C0392B",
+  GRN = "#1A7A4A",
+  NAV2 = "#1A3D72",
+  TEAL = "#0F766E";
+const load = (k, d) => {
+  try {
+    const s = localStorage.getItem(k);
+    return s ? JSON.parse(s) : d;
+  } catch {
+    return d;
+  }
+};
+const save = (k, v) => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch {}
+};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+/* ── GREEK ── */
+const GR = {
+  "Offer for analysis of": "Προσφορά ανάλυσης",
+  "samples": "δειγμάτων",
+  "Reference": "Αναφορά",
+  "No.": "Αρ.",
+  "Piraeus,": "Πειραιάς,",
+  "Attention": "Υπόψη",
+  "Issued by": "Εκδόθηκε από",
+  "Test": "Δοκιμή",
+  "Method": "Μέθοδος",
+  "Unit": "Μονάδα",
+  "Min. qty": "Ελάχ. ποσότητα",
+  "Turnaround": "Χρόνος αποτελέσματος",
+  "Samples": "Δείγματα",
+  "Charges for analysis": "Κόστος ανάλυσης",
+  "General Terms": "Γενικοί Όροι",
+  "Logistics Terms": "Όροι Logistics",
+  "Additional Notes": "Πρόσθετες Σημειώσεις",
+  "VAT excluded": "Χωρίς ΦΠΑ",
+  "TOTAL": "ΣΥΝΟΛΟ",
+  "This offer is valid until": "Η προσφορά ισχύει έως",
+  "Vessel Information": "Στοιχεία Πλοίου",
+  "Vessel Name": "Όνομα Πλοίου",
+  "IMO Number": "Αρ. ΙΜΟ",
+  "Quality Assurance": "Διασφάλιση Ποιότητας",
+  "Decision Rule": "Κανόνας Απόφασης",
+  "Sampling Kit": "Κιτ Δειγματοληψίας",
+  "Discount": "Έκπτωση",
+  "Surcharge": "Προσαύξηση",
+  "per sample": "ανά δείγμα",
+  "or": "ή",
+  "Table": "Πίνακας",
+  "STRICTLY PRIVATE & CONFIDENTIAL": "ΑΥΣΤΗΡΑ ΕΜΠΙΣΤΕΥΤΙΚΟ",
+  "Signatures": "Υπογραφές",
+  "For the Client": "Για τον Πελάτη",
+  "For Spectrumlabs S.A.": "Για τη Spectrumlabs Α.Ε.",
+  "transportation to the lab not included": "μεταφορά μη συμπεριλαμβανόμενη",
+  "transportation to the lab included, max shipment 1 Kg": "μεταφορά συμπεριλαμβάνεται, μέγ. 1 Kg",
+  "custom price": "προσαρμοσμένη τιμή",
+  "Company Profile": "Προφίλ Εταιρείας"
+};
+const tr = (lang, k) => lang === "gr" ? GR[k] || k : k;
+const currSym = c => c === "EUR" ? "€" : "$";
+
+/* ── DEFAULTS ── */
+const DEFAULT_SETTINGS = {
+  logo: null,
+  currency: "USD",
+  lastRefYear: new Date().getFullYear(),
+  lastRefSeq: 0,
+  termsGeneral: ["The above costs refer to the above analysis package for working days 09:00–17:00 hrs. Overtime surcharge: 340$/day. After-hours/Saturdays: +30%, Sundays: +75%, statutory holidays: +100%.", "Transportation cost of sampling kits to ports/premises is not included.", "The above costs are VAT excluded (if applicable).", "Payment is due within 30 days after invoice date.", "Petroleum samples retained 1 month; water samples retained 1 week after analysis, unless otherwise requested.", "In case additional courier charges apply (remote area, oversize, elevated-risk country), these will be added to the final invoice."],
+  termsLogistics: [],
+  mandatoryQA: "Spectrumlabs S.A. operates under ISO 9001:2015 and ISO/IEC 17025:2017 accreditation. All analyses are performed using certified reference materials (CRMs) and subject to annual proficiency testing. The laboratory participates in international proficiency testing schemes to ensure the reliability and traceability of its results.",
+  mandatoryDecisionRule: "Results are reported with expanded uncertainty (k=2, 95% confidence). A result is considered conformant when the measured value minus the expanded uncertainty does not exceed the specified limit (Simple Acceptance Rule, as per ISO/IEC 17025:2017 §7.8.6.2).",
+  headerText: "",
+  footerText: ""
+};
+const DEFAULT_SALESPERSONS = [{
+  id: "sp1",
+  name: "Evagelia Mante",
+  title: "Chemical Lab Manager",
+  subtitle: "Chemist MSc · IBIA Member",
+  phone: "(+30) 6947898567",
+  email: "e.mante@spectrum-labs.gr",
+  department: "Commercial"
+}, {
+  id: "sp2",
+  name: "Konstantinos Petrakis",
+  title: "Business Development Manager",
+  subtitle: "MSc Marine Engineering",
+  phone: "(+30) 6944000002",
+  email: "k.petrakis@spectrum-labs.gr",
+  department: "Commercial"
+}];
+const DEFAULT_INVENTORY = [{
+  id: "i1",
+  name: "Density at 15 °C",
+  method: "ISO 12185",
+  unit: "Kg/m³",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i2",
+  name: "Kinematic Viscosity at 50 °C",
+  method: "ISO 3104",
+  unit: "mm²/s",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i3",
+  name: "Kinematic Viscosity at 40 °C",
+  method: "ISO 3104",
+  unit: "mm²/s",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i4",
+  name: "Flash Point C.C.",
+  method: "ISO 2719",
+  unit: "°C",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i5",
+  name: "Pour Point Upper",
+  method: "ISO 3016",
+  unit: "°C",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i6",
+  name: "Carbon Residue",
+  method: "ISO 10370",
+  unit: "mass%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i7",
+  name: "Carbon Residue at 10% residue",
+  method: "ISO 10370",
+  unit: "mass%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i8",
+  name: "Ash",
+  method: "ISO 6245",
+  unit: "mass%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i9",
+  name: "Water",
+  method: "ISO 3733",
+  unit: "vol%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i10",
+  name: "Water",
+  method: "ISO 12937",
+  unit: "vol%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i11",
+  name: "Sulphur",
+  method: "ISO 8754",
+  unit: "mass%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i12",
+  name: "Total Sediment Potential — TSP",
+  method: "ISO 10307-2 Proc A",
+  unit: "mass%",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i13",
+  name: "Metals (Al, Si, Na, V, Ni, Fe, Ca, Zn, P)",
+  method: "IP 501",
+  unit: "mg/Kg",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i14",
+  name: "(*) Net/Gross Calorific Value",
+  method: "ASTM D 4868 (Calculated)",
+  unit: "MJ/Kg",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i15",
+  name: "CCAI",
+  method: "ISO 8217-10 ANNEX F",
+  unit: "—",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i16",
+  name: "Total Acid Number",
+  method: "ASTM D 664",
+  unit: "mgKOH/g",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i17",
+  name: "Cold Filter Plugging Point",
+  method: "IP 309",
+  unit: "°C",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i18",
+  name: "(*) Cloud Point",
+  method: "ISO 3015",
+  unit: "°C",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i19",
+  name: "(*) Appearance",
+  method: "Visual",
+  unit: "—",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i20",
+  name: "(*) Cetane Index",
+  method: "ISO 4264",
+  unit: "—",
+  category: "Fuel",
+  section: ""
+}, {
+  id: "i21",
+  name: "(*) Color",
+  method: "Sensory",
+  unit: "—",
+  category: "Water",
+  section: ""
+}, {
+  id: "i22",
+  name: "(*) Odour",
+  method: "Sensory",
+  unit: "—",
+  category: "Water",
+  section: ""
+}, {
+  id: "i23",
+  name: "Turbidity",
+  method: "ISO 7027-1",
+  unit: "NTU",
+  category: "Water",
+  section: ""
+}, {
+  id: "i24",
+  name: "pH at 25 °C",
+  method: "ISO 10523",
+  unit: "—",
+  category: "Water",
+  section: ""
+}, {
+  id: "i25",
+  name: "Conductivity at 20 °C",
+  method: "ISO 7888",
+  unit: "μS/cm",
+  category: "Water",
+  section: ""
+}, {
+  id: "i26",
+  name: "Total Hardness",
+  method: "ISO 6059",
+  unit: "ppm",
+  category: "Water",
+  section: ""
+}, {
+  id: "i27",
+  name: "Chloride (as Cl⁻)",
+  method: "ISO 9297",
+  unit: "mg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i28",
+  name: "Iron (as Fe)",
+  method: "ISO 17294-2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i29",
+  name: "Copper (as Cu)",
+  method: "ISO 17294-2",
+  unit: "mg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i30",
+  name: "Chromium (as Cr)",
+  method: "ISO 17294-2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i31",
+  name: "Lead (as Pb)",
+  method: "ISO 17294-2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i32",
+  name: "Cadmium (as Cd)",
+  method: "ISO 17294-2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i33",
+  name: "Nickel (as Ni)",
+  method: "ISO 17294-2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i34",
+  name: "Zinc (as Zn)",
+  method: "ISO 17294-2",
+  unit: "mg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i35",
+  name: "(*) HPC at 22°C & 37°C",
+  method: "ISO 6222",
+  unit: "cfus/ml",
+  category: "Water",
+  section: ""
+}, {
+  id: "i36",
+  name: "(*) Total Coliforms",
+  method: "ISO 9308",
+  unit: "cfus/100ml",
+  category: "Water",
+  section: ""
+}, {
+  id: "i37",
+  name: "(*) E. Coli",
+  method: "ISO 9308",
+  unit: "cfus/100ml",
+  category: "Water",
+  section: ""
+}, {
+  id: "i38",
+  name: "(*) Enterococci",
+  method: "ISO 7899-2",
+  unit: "cfus/100ml",
+  category: "Water",
+  section: ""
+}, {
+  id: "i39",
+  name: "(*) Total Heterotrophic Bacteria",
+  method: "ISO 6222",
+  unit: "cfus/ml",
+  category: "Water",
+  section: ""
+}, {
+  id: "i40",
+  name: "Chlorite",
+  method: "EPA 300.1",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i41",
+  name: "Chlorate",
+  method: "EPA 300.1",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i42",
+  name: "(*) Total Trihalomethanes",
+  method: "EPA 8260",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i43",
+  name: "(*) Haloacetic Acids",
+  method: "EPA 552.2",
+  unit: "μg/l",
+  category: "Water",
+  section: ""
+}, {
+  id: "i44",
+  name: "(*) Colour / Appearance",
+  method: "Visual",
+  unit: "—",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i45",
+  name: "(*) Viscosity at 100 °C",
+  method: "ASTM D7042",
+  unit: "mm²/s",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i46",
+  name: "(*) Viscosity at 40 °C",
+  method: "ASTM D7042",
+  unit: "mm²/s",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i47",
+  name: "(*) Total Base Number",
+  method: "ASTM D 2896",
+  unit: "mg KOH/gr",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i48",
+  name: "Total Acid Number",
+  method: "ASTM D 664",
+  unit: "mg KOH/gr",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i49",
+  name: "Flash Point PMCC",
+  method: "ASTM D93",
+  unit: "°C",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i50",
+  name: "(*) Tin (Sn)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i51",
+  name: "(*) Iron (Fe)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i52",
+  name: "(*) Copper (Cu)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i53",
+  name: "(*) Nickel (Ni)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i54",
+  name: "(*) Chromium (Cr)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i55",
+  name: "(*) Lead (Pb)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i56",
+  name: "(*) Magnesium (Mg)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i57",
+  name: "(*) Aluminium (Al)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i58",
+  name: "(*) Silicon (Si)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i59",
+  name: "(*) Vanadium (V)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i60",
+  name: "(*) Additives (Ca, Zn, P)",
+  method: "ASTM D5185",
+  unit: "ppm",
+  category: "Lubricants",
+  section: "Wear Metals, Additives and Contaminants (ppm)"
+}, {
+  id: "i61",
+  name: "(*) Insolubles content",
+  method: "ASTM D893",
+  unit: "%m/m",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}, {
+  id: "i62",
+  name: "Water",
+  method: "ASTM D6304",
+  unit: "% vol",
+  category: "Lubricants",
+  section: "Physicochemical Properties"
+}];
+const CATS = ["Fuel", "Water", "Lubricants", "Other"];
+const DEFAULT_KITS = [{
+  id: "k1",
+  name: "Fuel Kit A — Standard",
+  category: "Fuel",
+  description: "2× 500 ml amber glass bottles + labels + tamper-evident seals",
+  linkedTemplates: ["t1", "t2"]
+}, {
+  id: "k2",
+  name: "Fuel Kit B — Composite",
+  category: "Fuel",
+  description: "1 L composite sampler + cooling pack + chain-of-custody form",
+  linkedTemplates: ["t1", "t2"]
+}, {
+  id: "k3",
+  name: "Potable Water Kit",
+  category: "Water",
+  description: "1× sterilized 500 ml glass + 1× 500 ml PE bottle + labels",
+  linkedTemplates: ["t3"]
+}, {
+  id: "k4",
+  name: "Ballast Water Kit",
+  category: "Water",
+  description: "2× sterilized 500 ml PE + 500 ml plastic + fixative + ice pack",
+  linkedTemplates: ["t4"]
+}, {
+  id: "k5",
+  name: "Lube Oil Kit — Standard",
+  category: "Lubricants",
+  description: "3× 100 ml plastic bottles + syringe + labels",
+  linkedTemplates: ["t5"]
+}];
+const DEFAULT_TMPLS = [{
+  id: "t1",
+  name: "Bunker Fuel",
+  softOneName: "Table 1",
+  subtitle: "VLSFO · ULSFO · HSFO  |  ISO 8217",
+  priceWithout: 140,
+  priceWith: 170,
+  turnaround: "30 hours",
+  minQty: "500 ml",
+  note: "(*) excluded from ISO/IEC 17025:2017 scope (Cert. 65-8)",
+  customTerms: "",
+  testIds: ["i1", "i2", "i4", "i5", "i6", "i8", "i9", "i11", "i12", "i13", "i14", "i15", "i16"]
+}, {
+  id: "t2",
+  name: "Marine Gas Oil (MGO)",
+  softOneName: "Table 2",
+  subtitle: "Distillate Fuels  |  ISO 8217",
+  priceWithout: 140,
+  priceWith: 170,
+  turnaround: "30 hours",
+  minQty: "500 ml",
+  note: "(*) excluded from ISO/IEC 17025:2017 scope (Cert. 65-8)",
+  customTerms: "",
+  testIds: ["i1", "i3", "i4", "i5", "i17", "i18", "i7", "i8", "i10", "i11", "i14", "i19", "i20", "i16"]
+}, {
+  id: "t3",
+  name: "Potable Water",
+  softOneName: "Table 3",
+  subtitle: "Physicochemical & Microbiological",
+  priceWithout: 93,
+  priceWith: 125,
+  turnaround: "3 days",
+  minQty: "500 ml (sterilized)",
+  note: "(*) excluded from ISO/IEC 17025:2017 scope (Cert. 65-8)",
+  customTerms: "",
+  testIds: ["i21", "i19", "i22", "i23", "i24", "i25", "i26", "i27", "i28", "i29", "i30", "i31", "i32", "i33", "i34", "i35", "i36", "i37", "i38"]
+}, {
+  id: "t4",
+  name: "Ballast Water (BWTS)",
+  softOneName: "Table 4",
+  subtitle: "EPA VGP 2013 — Organisms & Biocides",
+  priceWithout: 495,
+  priceWith: 605,
+  turnaround: "10 days",
+  minQty: "500 ml sterilized + 500 ml plastic",
+  note: "(*) excluded from ISO/IEC 17025:2017 scope (Cert. 65-8)",
+  customTerms: "",
+  testIds: ["i39", "i37", "i38", "i40", "i41", "i42", "i43"]
+}, {
+  id: "t5",
+  name: "Lubricating Oil",
+  softOneName: "Table 5",
+  subtitle: "Physicochemical & Wear Metals",
+  priceWithout: 33,
+  priceWith: 37,
+  turnaround: "3 days",
+  minQty: "100 ml",
+  note: "(*) excluded from ISO/IEC 17025:2017 scope (Cert. 65-8)",
+  customTerms: "",
+  testIds: ["i44", "i45", "i46", "i47", "i48", "i49", "i50", "i51", "i52", "i53", "i54", "i55", "i56", "i57", "i58", "i59", "i60", "i61", "i62"]
+}];
+
+/* ── HELPERS ── */
+const effPrice = (tpl, ts) => {
+  let base;
+  if (ts.priceOverride !== "" && !isNaN(+ts.priceOverride)) base = +ts.priceOverride;else if (ts.transport === "with") base = tpl.priceWith;else base = tpl.priceWithout;
+  if (ts.discount && ts.discount.value !== "" && !isNaN(+ts.discount.value) && +ts.discount.value > 0) {
+    if (ts.discount.type === "percent") base = base * (1 - +ts.discount.value / 100);else base = Math.max(0, base - +ts.discount.value);
+  }
+  if (ts.urgency && ts.urgency !== "none") base = base * (1 + +ts.urgency / 100);
+  return Math.round(base * 100) / 100;
+};
+const priceDisplay = (tpl, ts, sym) => {
+  const ov = ts.priceOverride !== "" && !isNaN(+ts.priceOverride);
+  const p = effPrice(tpl, ts);
+  if (ov) return {
+    type: "single",
+    text: `${p}${sym} per sample (custom price)`
+  };
+  if (ts.transport === "without") return {
+    type: "single",
+    text: `${p}${sym} per sample`,
+    note: "(transportation to the lab not included)"
+  };
+  if (ts.transport === "with") return {
+    type: "single",
+    text: `${p}${sym} per sample`,
+    note: "(transportation to the lab included, max shipment 1 Kg)"
+  };
+  const withoutP = effPrice(tpl, {
+    ...ts,
+    transport: "without"
+  });
+  const withP = effPrice(tpl, {
+    ...ts,
+    transport: "with"
+  });
+  return {
+    type: "both",
+    lineA: `${withoutP}${sym} per sample`,
+    noteA: "(transportation to the lab not included)",
+    lineB: `${withP}${sym} per sample`,
+    noteB: "(transportation to the lab included, max shipment 1 Kg)"
+  };
+};
+const initQState = tpl => ({
+  transport: "both",
+  samples: 1,
+  priceOverride: "",
+  discount: {
+    type: "percent",
+    value: ""
+  },
+  urgency: "none",
+  selectedKits: [],
+  tests: Object.fromEntries(tpl.testIds.map(id => [id, true]))
+});
+const STATUS_COLORS = {
+  draft: MUT,
+  sent: "#1565C0",
+  won: GRN,
+  lost: RED,
+  expired: ORG,
+  cancelled: "#374151"
+};
+const STATUS_LIST = ["draft", "sent", "won", "lost", "expired", "cancelled"];
+const genRefNo = settings => {
+  const yr = new Date().getFullYear();
+  const seq = (settings.lastRefYear === yr ? settings.lastRefSeq : 0) + 1;
+  return {
+    refNo: `${yr}-${String(seq).padStart(3, "0")}`,
+    year: yr,
+    seq
+  };
+};
+
+/* ── UI ATOMS ── */
+function Inp({
+  label,
+  value,
+  onChange,
+  type = "text",
+  placeholder = "",
+  style = {},
+  readOnly = false,
+  rows
+}) {
+  const common = {
+    width: "100%",
+    fontSize: 12,
+    border: `1px solid ${BRD}`,
+    borderRadius: 5,
+    padding: "5px 8px",
+    background: readOnly ? "#f8f8f8" : WHT,
+    color: TXT,
+    boxSizing: "border-box"
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 8,
+      ...style
+    }
+  }, label && /*#__PURE__*/React.createElement("label", {
+    style: {
+      display: "block",
+      fontSize: 10,
+      color: MUT,
+      marginBottom: 2,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      letterSpacing: 0.4
+    }
+  }, label), rows ? /*#__PURE__*/React.createElement("textarea", {
+    value: value,
+    onChange: e => onChange(e.target.value),
+    placeholder: placeholder,
+    rows: rows,
+    style: {
+      ...common,
+      resize: "vertical"
+    }
+  }) : /*#__PURE__*/React.createElement("input", {
+    type: type,
+    value: value,
+    onChange: e => onChange(e.target.value),
+    placeholder: placeholder,
+    readOnly: readOnly,
+    style: common
+  }));
+}
+function Sel({
+  label,
+  value,
+  onChange,
+  options,
+  style = {}
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 8,
+      ...style
+    }
+  }, label && /*#__PURE__*/React.createElement("label", {
+    style: {
+      display: "block",
+      fontSize: 10,
+      color: MUT,
+      marginBottom: 2,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      letterSpacing: 0.4
+    }
+  }, label), /*#__PURE__*/React.createElement("select", {
+    value: value,
+    onChange: e => onChange(e.target.value),
+    style: {
+      width: "100%",
+      fontSize: 12,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 8px",
+      background: WHT,
+      color: TXT
+    }
+  }, options.map(o => /*#__PURE__*/React.createElement("option", {
+    key: o.v || o,
+    value: o.v || o
+  }, o.l || o))));
+}
+function SHdr({
+  title,
+  action
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      fontSize: 9,
+      fontWeight: 700,
+      color: NAV,
+      textTransform: "uppercase",
+      letterSpacing: 1.1,
+      paddingBottom: 5,
+      borderBottom: `2px solid ${NAV}`,
+      marginBottom: 10,
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement("span", null, title), action);
+}
+function Tag({
+  label,
+  color = NAV
+}) {
+  return /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 9,
+      padding: "1px 6px",
+      background: color + "22",
+      color,
+      borderRadius: 10,
+      fontWeight: 600,
+      border: `1px solid ${color}44`
+    }
+  }, label);
+}
+function Btn({
+  onClick,
+  color = NAV,
+  children,
+  style = {},
+  small = false
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    onClick: onClick,
+    style: {
+      fontSize: small ? 10 : 12,
+      padding: small ? "3px 9px" : "6px 14px",
+      background: color,
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer",
+      fontWeight: 600,
+      ...style
+    }
+  }, children);
+}
+function Modal({
+  title,
+  onClose,
+  children,
+  width = 520
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      position: "fixed",
+      inset: 0,
+      background: "rgba(0,0,0,0.45)",
+      zIndex: 999,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    onClick: e => {
+      if (e.target === e.currentTarget) onClose();
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      borderRadius: 10,
+      boxShadow: "0 8px 40px rgba(0,0,0,0.18)",
+      maxHeight: "90vh",
+      overflowY: "auto",
+      width: Math.min(width, window.innerWidth - 32)
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "14px 18px",
+      borderBottom: `1px solid ${BRD}`,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 14
+    }
+  }, title), /*#__PURE__*/React.createElement("button", {
+    onClick: onClose,
+    style: {
+      background: "none",
+      border: "none",
+      fontSize: 18,
+      cursor: "pointer",
+      color: MUT
+    }
+  }, "\u2715")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "16px 18px"
+    }
+  }, children)));
+}
+function TransportSelect({
+  value,
+  onChange,
+  priceWithout,
+  priceWith,
+  sym
+}) {
+  const opts = [{
+    v: "without",
+    label: "No transport",
+    sub: `${priceWithout}${sym}`
+  }, {
+    v: "with",
+    label: "With transport",
+    sub: `${priceWith}${sym}`
+  }, {
+    v: "both",
+    label: "Yes & No",
+    sub: "both prices"
+  }];
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 4,
+      marginBottom: 8
+    }
+  }, opts.map(o => /*#__PURE__*/React.createElement("button", {
+    key: o.v,
+    onClick: () => onChange(o.v),
+    style: {
+      flex: 1,
+      fontSize: 10,
+      padding: "4px 2px 3px",
+      borderRadius: 5,
+      cursor: "pointer",
+      border: `1.5px solid ${value === o.v ? NAV : BRD}`,
+      background: value === o.v ? NAV : WHT,
+      color: value === o.v ? WHT : TXT,
+      fontWeight: value === o.v ? 700 : 400,
+      textAlign: "center",
+      lineHeight: 1.3
+    }
+  }, /*#__PURE__*/React.createElement("div", null, o.label), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      opacity: 0.8
+    }
+  }, o.sub))));
+}
+
+/* ═══ SALESPERSON INVENTORY ═══ */
+function SalespersonsView({
+  salespersons,
+  setSalespersons
+}) {
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    name: "",
+    title: "",
+    subtitle: "",
+    phone: "",
+    email: "",
+    department: ""
+  });
+  const openNew = () => {
+    setForm({
+      name: "",
+      title: "",
+      subtitle: "",
+      phone: "",
+      email: "",
+      department: ""
+    });
+    setEditing("new");
+  };
+  const openEdit = s => {
+    setForm({
+      name: s.name,
+      title: s.title,
+      subtitle: s.subtitle || "",
+      phone: s.phone,
+      email: s.email || "",
+      department: s.department || ""
+    });
+    setEditing(s.id);
+  };
+  const save_ = () => {
+    if (!form.name.trim()) return;
+    if (editing === "new") setSalespersons(p => [...p, {
+      id: uid(),
+      ...form
+    }]);else setSalespersons(p => p.map(s => s.id === editing ? {
+      ...s,
+      ...form
+    } : s));
+    setEditing(null);
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 16px",
+      background: WHT,
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 13
+    }
+  }, "Salesperson Inventory (", salespersons.length, ")"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: openNew,
+    color: GRN,
+    small: true
+  }, "+ Add Salesperson")), editing && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "14px 16px",
+      background: "#EEF3FA",
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      fontWeight: 700,
+      color: NAV,
+      marginBottom: 8
+    }
+  }, editing === "new" ? "➕ New Salesperson" : "✏️ Edit Salesperson"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "repeat(3,1fr)",
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Full Name",
+    value: form.name,
+    onChange: v => setForm(p => ({
+      ...p,
+      name: v
+    })),
+    placeholder: "e.g. Evagelia Mante"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Job Title",
+    value: form.title,
+    onChange: v => setForm(p => ({
+      ...p,
+      title: v
+    })),
+    placeholder: "Chemical Lab Manager"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Credentials",
+    value: form.subtitle,
+    onChange: v => setForm(p => ({
+      ...p,
+      subtitle: v
+    })),
+    placeholder: "Chemist MSc \xB7 IBIA Member"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Mobile",
+    value: form.phone,
+    onChange: v => setForm(p => ({
+      ...p,
+      phone: v
+    })),
+    placeholder: "+30 69..."
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Email",
+    value: form.email,
+    onChange: v => setForm(p => ({
+      ...p,
+      email: v
+    })),
+    placeholder: "name@spectrum-labs.gr"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Department",
+    value: form.department,
+    onChange: v => setForm(p => ({
+      ...p,
+      department: v
+    })),
+    placeholder: "Commercial"
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8,
+      marginTop: 4
+    }
+  }, /*#__PURE__*/React.createElement(Btn, {
+    onClick: save_,
+    color: GRN
+  }, "\u2713 Save"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => setEditing(null),
+    color: MUT
+  }, "Cancel"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", {
+    style: {
+      position: "sticky",
+      top: 0
+    }
+  }, /*#__PURE__*/React.createElement("tr", {
+    style: {
+      background: NAV,
+      color: WHT
+    }
+  }, /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "20%"
+    }
+  }, "Name"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "20%"
+    }
+  }, "Title"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "20%"
+    }
+  }, "Credentials"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "13%"
+    }
+  }, "Phone"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "17%"
+    }
+  }, "Email"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "6%"
+    }
+  }, "Dept"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center",
+      width: "4%"
+    }
+  }, "Act."))), /*#__PURE__*/React.createElement("tbody", null, salespersons.map((s, i) => /*#__PURE__*/React.createElement("tr", {
+    key: s.id,
+    style: {
+      background: i % 2 === 0 ? WHT : GRY,
+      borderBottom: `1px solid ${BRD}`
+    }
+  }, /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px",
+      fontWeight: 600
+    }
+  }, s.name), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px",
+      color: MUT
+    }
+  }, s.title), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px",
+      color: MUT,
+      fontSize: 11
+    }
+  }, s.subtitle), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px"
+    }
+  }, s.phone), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px",
+      color: NAV2,
+      fontSize: 11
+    }
+  }, s.email), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px"
+    }
+  }, s.department && /*#__PURE__*/React.createElement(Tag, {
+    label: s.department,
+    color: TEAL
+  })), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center"
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => openEdit(s),
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: NAV,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer",
+      marginRight: 3
+    }
+  }, "Edit"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      if (window.confirm("Remove salesperson?")) setSalespersons(p => p.filter(x => x.id !== s.id));
+    },
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer"
+    }
+  }, "\u2715")))), !salespersons.length && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: 7,
+    style: {
+      padding: 40,
+      textAlign: "center",
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "No salespersons yet."))))));
+}
+
+/* ═══ INVENTORY ═══ */
+function InventoryView({
+  inventory,
+  setInventory
+}) {
+  const [search, setSearch] = useState("");
+  const [filterCat, setFilterCat] = useState("All");
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    name: "",
+    method: "",
+    unit: "",
+    category: "Fuel",
+    section: ""
+  });
+  const fileRef = useRef();
+  const filtered = useMemo(() => inventory.filter(t => {
+    const matchCat = filterCat === "All" || t.category === filterCat;
+    const q = search.toLowerCase();
+    return matchCat && (!q || t.name.toLowerCase().includes(q) || t.method.toLowerCase().includes(q));
+  }), [inventory, search, filterCat]);
+  const openNew = () => {
+    setForm({
+      name: "",
+      method: "",
+      unit: "",
+      category: "Fuel",
+      section: ""
+    });
+    setEditing("new");
+  };
+  const openEdit = t => {
+    setForm({
+      name: t.name,
+      method: t.method,
+      unit: t.unit || "",
+      category: t.category || "Fuel",
+      section: t.section || ""
+    });
+    setEditing(t.id);
+  };
+  const saveItem = () => {
+    if (!form.name.trim()) return;
+    if (editing === "new") setInventory(p => [...p, {
+      id: uid(),
+      ...form
+    }]);else setInventory(p => p.map(t => t.id === editing ? {
+      ...t,
+      ...form
+    } : t));
+    setEditing(null);
+  };
+  const deleteItem = id => {
+    if (window.confirm("Remove?")) setInventory(p => p.filter(t => t.id !== id));
+  };
+  const handleCSV = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
+      const items = [];
+      for (let i = 0; i < lines.length; i++) {
+        const row = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+        if (i === 0 && row[0].toLowerCase() === "name") continue;
+        if (!row[0]) continue;
+        items.push({
+          id: uid(),
+          name: row[0],
+          method: row[1] || "",
+          unit: row[2] || "",
+          category: row[3] || "Other",
+          section: row[4] || ""
+        });
+      }
+      if (items.length) {
+        setInventory(p => [...p, ...items]);
+        alert(`✓ Imported ${items.length} tests`);
+      } else alert("Expected: Name, Method, Unit, Category, Section");
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+  const downloadCSV = () => {
+    const rows = ["Name,Method,Unit,Category,Section", ...inventory.map(t => `"${t.name}","${t.method}","${t.unit || ""}","${t.category || ""}","${t.section || ""}"`)];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([rows.join("\n")], {
+      type: "text/csv"
+    }));
+    a.download = "spectrumlabs_inventory.csv";
+    a.click();
+  };
+  const catColors = {
+    Fuel: NAV,
+    Water: "#1565C0",
+    Lubricants: ORG,
+    Other: MUT
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 16px",
+      background: WHT,
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0,
+      display: "flex",
+      gap: 8,
+      flexWrap: "wrap",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    value: search,
+    onChange: e => setSearch(e.target.value),
+    placeholder: "\uD83D\uDD0D Search tests...",
+    style: {
+      flex: 1,
+      minWidth: 150,
+      fontSize: 12,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "6px 10px"
+    }
+  }), /*#__PURE__*/React.createElement("select", {
+    value: filterCat,
+    onChange: e => setFilterCat(e.target.value),
+    style: {
+      fontSize: 12,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "6px 8px"
+    }
+  }, /*#__PURE__*/React.createElement("option", null, "All"), CATS.map(c => /*#__PURE__*/React.createElement("option", {
+    key: c
+  }, c))), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: MUT
+    }
+  }, filtered.length, "/", inventory.length), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginLeft: "auto",
+      display: "flex",
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: downloadCSV,
+    style: {
+      fontSize: 11,
+      padding: "5px 11px",
+      background: GRY,
+      color: TXT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      cursor: "pointer"
+    }
+  }, "\u2B07 CSV"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => fileRef.current.click(),
+    style: {
+      fontSize: 11,
+      padding: "5px 11px",
+      background: GRY,
+      color: TXT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      cursor: "pointer"
+    }
+  }, "\u2B06 CSV"), /*#__PURE__*/React.createElement("input", {
+    ref: fileRef,
+    type: "file",
+    accept: ".csv",
+    style: {
+      display: "none"
+    },
+    onChange: handleCSV
+  }), /*#__PURE__*/React.createElement(Btn, {
+    onClick: openNew,
+    color: GRN,
+    small: true
+  }, "+ Add test"))), editing && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "12px 16px",
+      background: "#EEF3FA",
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      fontWeight: 700,
+      color: NAV,
+      marginBottom: 8
+    }
+  }, editing === "new" ? "➕ New test" : "✏️ Edit test"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "2fr 1.5fr 0.8fr 1fr 1.8fr",
+      gap: 8,
+      alignItems: "end"
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Test name",
+    value: form.name,
+    onChange: v => setForm(p => ({
+      ...p,
+      name: v
+    })),
+    placeholder: "Density at 15 \xB0C"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Method",
+    value: form.method,
+    onChange: v => setForm(p => ({
+      ...p,
+      method: v
+    })),
+    placeholder: "ISO 12185"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Unit",
+    value: form.unit,
+    onChange: v => setForm(p => ({
+      ...p,
+      unit: v
+    })),
+    placeholder: "Kg/m\xB3"
+  }), /*#__PURE__*/React.createElement(Sel, {
+    label: "Category",
+    value: form.category,
+    onChange: v => setForm(p => ({
+      ...p,
+      category: v
+    })),
+    options: CATS
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Section (grouping)",
+    value: form.section,
+    onChange: v => setForm(p => ({
+      ...p,
+      section: v
+    })),
+    placeholder: "Physicochemical Properties"
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement(Btn, {
+    onClick: saveItem,
+    color: GRN
+  }, "\u2713 Save"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => setEditing(null),
+    color: MUT
+  }, "Cancel"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", {
+    style: {
+      position: "sticky",
+      top: 0,
+      zIndex: 1
+    }
+  }, /*#__PURE__*/React.createElement("tr", {
+    style: {
+      background: NAV,
+      color: WHT
+    }
+  }, /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "33%"
+    }
+  }, "Test name"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "22%"
+    }
+  }, "Method"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "8%"
+    }
+  }, "Unit"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "11%"
+    }
+  }, "Category"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "17%"
+    }
+  }, "Section"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center",
+      width: "9%"
+    }
+  }, "Actions"))), /*#__PURE__*/React.createElement("tbody", null, filtered.map((t, i) => /*#__PURE__*/React.createElement("tr", {
+    key: t.id,
+    style: {
+      background: i % 2 === 0 ? WHT : GRY,
+      borderBottom: `1px solid ${BRD}`
+    }
+  }, /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px"
+    }
+  }, t.name), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, t.method), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      color: MUT
+    }
+  }, t.unit || "—"), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px"
+    }
+  }, /*#__PURE__*/React.createElement(Tag, {
+    label: t.category || "Other",
+    color: catColors[t.category] || MUT
+  })), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      fontSize: 10,
+      color: TEAL
+    }
+  }, t.section || /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: "#ccc"
+    }
+  }, "\u2014")), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      textAlign: "center"
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => openEdit(t),
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: NAV,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer",
+      marginRight: 3
+    }
+  }, "Edit"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => deleteItem(t.id),
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer"
+    }
+  }, "\u2715")))), !filtered.length && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: 6,
+    style: {
+      padding: 40,
+      textAlign: "center",
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "No tests found."))))));
+}
+
+/* ═══ KIT INVENTORY ═══ */
+function KitInventoryView({
+  kits,
+  setKits,
+  tmpls
+}) {
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    name: "",
+    category: "Fuel",
+    description: "",
+    linkedTemplates: []
+  });
+  const openNew = () => {
+    setForm({
+      name: "",
+      category: "Fuel",
+      description: "",
+      linkedTemplates: []
+    });
+    setEditing("new");
+  };
+  const openEdit = k => {
+    setForm({
+      name: k.name,
+      category: k.category,
+      description: k.description,
+      linkedTemplates: [...k.linkedTemplates]
+    });
+    setEditing(k.id);
+  };
+  const saveKit = () => {
+    if (!form.name.trim()) return;
+    if (editing === "new") setKits(p => [...p, {
+      id: uid(),
+      ...form
+    }]);else setKits(p => p.map(k => k.id === editing ? {
+      ...k,
+      ...form
+    } : k));
+    setEditing(null);
+  };
+  const toggleTmpl = tid => setForm(p => ({
+    ...p,
+    linkedTemplates: p.linkedTemplates.includes(tid) ? p.linkedTemplates.filter(x => x !== tid) : [...p.linkedTemplates, tid]
+  }));
+  const catColors = {
+    Fuel: NAV,
+    Water: "#1565C0",
+    Lubricants: ORG,
+    Other: MUT
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 16px",
+      background: WHT,
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 13
+    }
+  }, "Sampling Kit Inventory (", kits.length, ")"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: openNew,
+    color: GRN,
+    small: true
+  }, "+ Add Kit")), editing && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "14px 16px",
+      background: "#EEF3FA",
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "2fr 1fr",
+      gap: 10
+    }
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Inp, {
+    label: "Kit Name",
+    value: form.name,
+    onChange: v => setForm(p => ({
+      ...p,
+      name: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Description",
+    value: form.description,
+    onChange: v => setForm(p => ({
+      ...p,
+      description: v
+    }))
+  }), /*#__PURE__*/React.createElement(Sel, {
+    label: "Category",
+    value: form.category,
+    onChange: v => setForm(p => ({
+      ...p,
+      category: v
+    })),
+    options: CATS
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    style: {
+      display: "block",
+      fontSize: 10,
+      color: MUT,
+      marginBottom: 4,
+      fontWeight: 600,
+      textTransform: "uppercase"
+    }
+  }, "Linked Templates"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: 6,
+      background: WHT,
+      maxHeight: 130,
+      overflowY: "auto"
+    }
+  }, tmpls.map(t => /*#__PURE__*/React.createElement("label", {
+    key: t.id,
+    style: {
+      display: "flex",
+      alignItems: "center",
+      gap: 6,
+      padding: "3px 2px",
+      cursor: "pointer",
+      fontSize: 11
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: form.linkedTemplates.includes(t.id),
+    onChange: () => toggleTmpl(t.id)
+  }), t.name))))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8,
+      marginTop: 6
+    }
+  }, /*#__PURE__*/React.createElement(Btn, {
+    onClick: saveKit,
+    color: GRN
+  }, "\u2713 Save"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => setEditing(null),
+    color: MUT
+  }, "Cancel"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", {
+    style: {
+      position: "sticky",
+      top: 0
+    }
+  }, /*#__PURE__*/React.createElement("tr", {
+    style: {
+      background: NAV,
+      color: WHT
+    }
+  }, /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "25%"
+    }
+  }, "Kit Name"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "10%"
+    }
+  }, "Category"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "38%"
+    }
+  }, "Description"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "18%"
+    }
+  }, "Linked Templates"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center",
+      width: "9%"
+    }
+  }, "Actions"))), /*#__PURE__*/React.createElement("tbody", null, kits.map((k, i) => /*#__PURE__*/React.createElement("tr", {
+    key: k.id,
+    style: {
+      background: i % 2 === 0 ? WHT : GRY,
+      borderBottom: `1px solid ${BRD}`
+    }
+  }, /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      fontWeight: 600
+    }
+  }, k.name), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px"
+    }
+  }, /*#__PURE__*/React.createElement(Tag, {
+    label: k.category,
+    color: catColors[k.category] || MUT
+  })), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      color: MUT,
+      fontSize: 11
+    }
+  }, k.description), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      fontSize: 10
+    }
+  }, k.linkedTemplates.map(tid => {
+    const t = tmpls.find(x => x.id === tid);
+    return t ? /*#__PURE__*/React.createElement("div", {
+      key: tid,
+      style: {
+        color: NAV
+      }
+    }, "\u2022 ", t.name) : null;
+  })), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "7px 12px",
+      textAlign: "center"
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => openEdit(k),
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: NAV,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer",
+      marginRight: 3
+    }
+  }, "Edit"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      if (window.confirm("Delete kit?")) setKits(p => p.filter(x => x.id !== k.id));
+    },
+    style: {
+      fontSize: 10,
+      padding: "2px 7px",
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer"
+    }
+  }, "\u2715")))), !kits.length && /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("td", {
+    colSpan: 5,
+    style: {
+      padding: 40,
+      textAlign: "center",
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "No kits yet."))))));
+}
+
+/* ═══ TEMPLATES ═══ */
+function TemplatesView({
+  tmpls,
+  setTmpls,
+  inventory
+}) {
+  const [activeId, setActiveId] = useState(tmpls[0]?.id || null);
+  const [search, setSearch] = useState("");
+  const [filterCat, setFilterCat] = useState("All");
+  const tpl = tmpls.find(t => t.id === activeId);
+  const updTpl = patch => setTmpls(p => p.map(t => t.id === activeId ? {
+    ...t,
+    ...patch
+  } : t));
+  const addTest = invId => {
+    if (tpl && !tpl.testIds.includes(invId)) updTpl({
+      testIds: [...tpl.testIds, invId]
+    });
+  };
+  const removeTest = invId => updTpl({
+    testIds: tpl.testIds.filter(id => id !== invId)
+  });
+  const moveTest = (idx, dir) => {
+    const ids = [...tpl.testIds];
+    const ni = idx + dir;
+    if (ni < 0 || ni >= ids.length) return;
+    [ids[idx], ids[ni]] = [ids[ni], ids[idx]];
+    updTpl({
+      testIds: ids
+    });
+  };
+  const addNewTpl = () => {
+    const n = {
+      id: uid(),
+      name: "New template",
+      softOneName: `Table ${tmpls.length + 1}`,
+      subtitle: "",
+      priceWithout: 100,
+      priceWith: 130,
+      turnaround: "3 days",
+      minQty: "500 ml",
+      note: "",
+      customTerms: "",
+      testIds: []
+    };
+    setTmpls(p => [...p, n]);
+    setActiveId(n.id);
+  };
+  const deleteTpl = id => {
+    if (window.confirm("Delete?")) setTmpls(p => p.filter(t => t.id !== id));
+  };
+  const catColors = {
+    Fuel: NAV,
+    Water: "#1565C0",
+    Lubricants: ORG,
+    Other: MUT
+  };
+  const available = useMemo(() => {
+    const inTpl = new Set(tpl?.testIds || []);
+    const q = search.toLowerCase();
+    return inventory.filter(t => !inTpl.has(t.id) && (filterCat === "All" || t.category === filterCat) && (!q || t.name.toLowerCase().includes(q) || t.method.toLowerCase().includes(q)));
+  }, [inventory, tpl?.testIds, search, filterCat]);
+  if (!tpl) return /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 32,
+      textAlign: "center",
+      color: MUT
+    }
+  }, "No templates.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement(Btn, {
+    onClick: addNewTpl,
+    color: GRN,
+    style: {
+      marginTop: 12
+    }
+  }, "+ Create template"));
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 190,
+      background: GRY,
+      borderRight: `1px solid ${BRD}`,
+      display: "flex",
+      flexDirection: "column",
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 12px",
+      borderBottom: `1px solid ${BRD}`,
+      fontWeight: 700,
+      fontSize: 11,
+      color: NAV,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, "Templates", /*#__PURE__*/React.createElement("button", {
+    onClick: addNewTpl,
+    style: {
+      fontSize: 14,
+      background: GRN,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      cursor: "pointer",
+      padding: "0 7px",
+      lineHeight: 1.6,
+      fontWeight: 700
+    }
+  }, "+")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, tmpls.map(t => /*#__PURE__*/React.createElement("div", {
+    key: t.id,
+    onClick: () => setActiveId(t.id),
+    style: {
+      padding: "9px 12px",
+      cursor: "pointer",
+      borderBottom: `1px solid ${BRD}`,
+      borderLeft: activeId === t.id ? `3px solid ${ORG}` : "3px solid transparent",
+      background: activeId === t.id ? WHT : "transparent",
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12,
+      fontWeight: 600,
+      color: activeId === t.id ? NAV : TXT
+    }
+  }, t.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT
+    }
+  }, t.softOneName, " \xB7 ", t.testIds.length, " tests")), tmpls.length > 1 && /*#__PURE__*/React.createElement("button", {
+    onClick: e => {
+      e.stopPropagation();
+      deleteTpl(t.id);
+    },
+    style: {
+      background: "transparent",
+      color: RED,
+      border: "none",
+      cursor: "pointer",
+      fontSize: 12
+    }
+  }, "\u2715"))))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      display: "flex",
+      flexDirection: "column",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "12px 16px",
+      background: WHT,
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "repeat(4,1fr)",
+      gap: 8,
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Template name",
+    value: tpl.name,
+    onChange: v => updTpl({
+      name: v
+    })
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "SoftOne Name (LIMS)",
+    value: tpl.softOneName || "",
+    onChange: v => updTpl({
+      softOneName: v
+    })
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Price without transport",
+    value: String(tpl.priceWithout),
+    onChange: v => updTpl({
+      priceWithout: +v
+    }),
+    type: "number"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Price with transport",
+    value: String(tpl.priceWith),
+    onChange: v => updTpl({
+      priceWith: +v
+    }),
+    type: "number"
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "2fr 1fr 1fr 2fr",
+      gap: 8,
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Subtitle",
+    value: tpl.subtitle,
+    onChange: v => updTpl({
+      subtitle: v
+    })
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Turnaround",
+    value: tpl.turnaround,
+    onChange: v => updTpl({
+      turnaround: v
+    })
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Min. sample qty",
+    value: tpl.minQty,
+    onChange: v => updTpl({
+      minQty: v
+    })
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Accreditation note",
+    value: tpl.note,
+    onChange: v => updTpl({
+      note: v
+    })
+  })), /*#__PURE__*/React.createElement("label", {
+    style: {
+      fontSize: 10,
+      color: MUT,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      display: "block",
+      marginBottom: 3
+    }
+  }, "Custom Terms (overrides global for this template)"), /*#__PURE__*/React.createElement("textarea", {
+    value: tpl.customTerms || "",
+    onChange: e => updTpl({
+      customTerms: e.target.value
+    }),
+    placeholder: "Leave blank to use global general terms.",
+    style: {
+      width: "100%",
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 8px",
+      minHeight: 48,
+      resize: "vertical",
+      boxSizing: "border-box"
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      display: "flex",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      display: "flex",
+      flexDirection: "column",
+      overflow: "hidden",
+      borderRight: `1px solid ${BRD}`
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "7px 14px",
+      background: "#EEF3FA",
+      borderBottom: `1px solid ${BRD}`,
+      fontSize: 11,
+      fontWeight: 700,
+      color: NAV,
+      flexShrink: 0
+    }
+  }, "Tests in this template (", tpl.testIds.length, ")"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, !tpl.testIds.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 32,
+      textAlign: "center",
+      color: MUT,
+      fontSize: 12,
+      fontStyle: "italic"
+    }
+  }, "No tests yet \u2014 add from inventory \u2192"), tpl.testIds.map((tid, idx) => {
+    const inv = inventory.find(i => i.id === tid);
+    if (!inv) return null;
+    return /*#__PURE__*/React.createElement("div", {
+      key: tid,
+      style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "5px 10px",
+        borderBottom: `1px solid ${BRD}`,
+        background: idx % 2 === 0 ? WHT : GRY
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        gap: 1
+      }
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => moveTest(idx, -1),
+      disabled: idx === 0,
+      style: {
+        fontSize: 9,
+        padding: "0 4px",
+        background: idx === 0 ? "#eee" : NAV,
+        color: idx === 0 ? MUT : WHT,
+        border: "none",
+        borderRadius: 2,
+        cursor: idx === 0 ? "default" : "pointer",
+        lineHeight: 1.5
+      }
+    }, "\u25B2"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => moveTest(idx, 1),
+      disabled: idx === tpl.testIds.length - 1,
+      style: {
+        fontSize: 9,
+        padding: "0 4px",
+        background: idx === tpl.testIds.length - 1 ? "#eee" : NAV,
+        color: idx === tpl.testIds.length - 1 ? MUT : WHT,
+        border: "none",
+        borderRadius: 2,
+        cursor: idx === tpl.testIds.length - 1 ? "default" : "pointer",
+        lineHeight: 1.5
+      }
+    }, "\u25BC")), /*#__PURE__*/React.createElement("div", {
+      style: {
+        flex: 1
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 11,
+        color: TXT,
+        fontWeight: 500
+      }
+    }, inv.name), /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 10,
+        color: MUT
+      }
+    }, inv.method, inv.unit ? ` — ${inv.unit}` : ""), inv.section && /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 9,
+        color: TEAL
+      }
+    }, "\xA7 ", inv.section)), /*#__PURE__*/React.createElement(Tag, {
+      label: inv.category || "Other",
+      color: catColors[inv.category] || MUT
+    }), /*#__PURE__*/React.createElement("button", {
+      onClick: () => removeTest(tid),
+      style: {
+        fontSize: 11,
+        padding: "2px 7px",
+        background: RED,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer"
+      }
+    }, "\u2715"));
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 330,
+      display: "flex",
+      flexDirection: "column",
+      overflow: "hidden",
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "7px 12px",
+      background: "#F0F7EE",
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      fontWeight: 700,
+      color: GRN,
+      marginBottom: 6
+    }
+  }, "\u2795 Add from inventory"), /*#__PURE__*/React.createElement("input", {
+    value: search,
+    onChange: e => setSearch(e.target.value),
+    placeholder: "Search...",
+    style: {
+      width: "100%",
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "4px 8px",
+      marginBottom: 6,
+      boxSizing: "border-box"
+    }
+  }), /*#__PURE__*/React.createElement("select", {
+    value: filterCat,
+    onChange: e => setFilterCat(e.target.value),
+    style: {
+      width: "100%",
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "4px 6px"
+    }
+  }, /*#__PURE__*/React.createElement("option", null, "All"), CATS.map(c => /*#__PURE__*/React.createElement("option", {
+    key: c
+  }, c)))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, available.map((t, i) => /*#__PURE__*/React.createElement("div", {
+    key: t.id,
+    onClick: () => addTest(t.id),
+    style: {
+      display: "flex",
+      alignItems: "center",
+      gap: 8,
+      padding: "6px 10px",
+      borderBottom: `1px solid ${BRD}`,
+      background: i % 2 === 0 ? WHT : "#F9FFF8",
+      cursor: "pointer"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: TXT
+    }
+  }, t.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT
+    }
+  }, t.method, t.unit ? ` — ${t.unit}` : ""), t.section && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: TEAL
+    }
+  }, "\xA7 ", t.section)), /*#__PURE__*/React.createElement(Tag, {
+    label: t.category || "Other",
+    color: catColors[t.category] || MUT
+  }), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 16,
+      color: GRN,
+      fontWeight: 700
+    }
+  }, "+"))))))));
+}
+
+/* ═══ CLIENTS ═══ */
+function ClientsView({
+  clients,
+  setClients
+}) {
+  const [activeId, setActiveId] = useState(null);
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState({
+    company: "",
+    address: "",
+    tel: "",
+    email: "",
+    contacts: []
+  });
+  const [contForm, setContForm] = useState({
+    name: "",
+    title: "",
+    email: "",
+    tel: ""
+  });
+  const [addingCont, setAddingCont] = useState(false);
+  const fileRef = useRef();
+  const active = clients.find(c => c.id === activeId);
+  const filtered = useMemo(() => clients.filter(c => {
+    const q = search.toLowerCase();
+    return !q || c.company.toLowerCase().includes(q) || (c.email || "").toLowerCase().includes(q);
+  }), [clients, search]);
+  const newClient = () => {
+    const n = {
+      id: uid(),
+      company: "New Client",
+      address: "",
+      tel: "",
+      email: "",
+      contacts: []
+    };
+    setClients(p => [n, ...p]);
+    setActiveId(n.id);
+    setForm({
+      company: "New Client",
+      address: "",
+      tel: "",
+      email: "",
+      contacts: []
+    });
+  };
+  const saveClient = () => {
+    if (!active) return;
+    setClients(p => p.map(c => c.id === activeId ? {
+      ...c,
+      ...form
+    } : c));
+  };
+  useEffect(() => {
+    if (active) setForm({
+      company: active.company,
+      address: active.address || "",
+      tel: active.tel || "",
+      email: active.email || "",
+      contacts: active.contacts || []
+    });
+  }, [activeId]);
+  const addContact = () => {
+    if (!contForm.name.trim()) return;
+    setForm(p => ({
+      ...p,
+      contacts: [...p.contacts, {
+        id: uid(),
+        ...contForm
+      }]
+    }));
+    setContForm({
+      name: "",
+      title: "",
+      email: "",
+      tel: ""
+    });
+    setAddingCont(false);
+  };
+  const removeContact = cid => setForm(p => ({
+    ...p,
+    contacts: p.contacts.filter(x => x.id !== cid)
+  }));
+  const handleCSV = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
+      const items = [];
+      for (let i = 0; i < lines.length; i++) {
+        const row = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+        if (i === 0 && row[0].toLowerCase() === "company") continue;
+        if (!row[0]) continue;
+        items.push({
+          id: uid(),
+          company: row[0],
+          address: row[1] || "",
+          tel: row[2] || "",
+          email: row[3] || "",
+          contacts: []
+        });
+      }
+      if (items.length) {
+        setClients(p => [...p, ...items]);
+        alert(`✓ Imported ${items.length} clients`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 240,
+      background: GRY,
+      borderRight: `1px solid ${BRD}`,
+      display: "flex",
+      flexDirection: "column"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 12px",
+      borderBottom: `1px solid ${BRD}`,
+      display: "flex",
+      gap: 6,
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    value: search,
+    onChange: e => setSearch(e.target.value),
+    placeholder: "Search clients...",
+    style: {
+      flex: 1,
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 8px"
+    }
+  }), /*#__PURE__*/React.createElement(Btn, {
+    onClick: newClient,
+    color: GRN,
+    small: true
+  }, "+")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "6px 8px",
+      borderBottom: `1px solid ${BRD}`
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => fileRef.current.click(),
+    style: {
+      width: "100%",
+      fontSize: 10,
+      padding: "4px",
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 4,
+      cursor: "pointer"
+    }
+  }, "\u2B06 Import CSV"), /*#__PURE__*/React.createElement("input", {
+    ref: fileRef,
+    type: "file",
+    accept: ".csv",
+    style: {
+      display: "none"
+    },
+    onChange: handleCSV
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, filtered.map(c => /*#__PURE__*/React.createElement("div", {
+    key: c.id,
+    onClick: () => setActiveId(c.id),
+    style: {
+      padding: "10px 12px",
+      cursor: "pointer",
+      borderBottom: `1px solid ${BRD}`,
+      borderLeft: activeId === c.id ? `3px solid ${ORG}` : "3px solid transparent",
+      background: activeId === c.id ? WHT : "transparent",
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12,
+      fontWeight: 600,
+      color: activeId === c.id ? NAV : TXT
+    }
+  }, c.company), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT
+    }
+  }, c.contacts?.length || 0, " contacts")), /*#__PURE__*/React.createElement("button", {
+    onClick: e => {
+      e.stopPropagation();
+      if (window.confirm("Delete client?")) setClients(p => p.filter(x => x.id !== c.id));
+      if (activeId === c.id) setActiveId(null);
+    },
+    style: {
+      background: "none",
+      border: "none",
+      color: RED,
+      cursor: "pointer",
+      fontSize: 12
+    }
+  }, "\u2715"))), !filtered.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 24,
+      textAlign: "center",
+      color: MUT,
+      fontSize: 11,
+      fontStyle: "italic"
+    }
+  }, "No clients."))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto",
+      padding: 20
+    }
+  }, !active ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      padding: 60,
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "\u2190 Select a client") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 16
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 15
+    }
+  }, "\u270F\uFE0F Edit Client"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: saveClient,
+    color: GRN
+  }, "\u2713 Save Changes")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 12,
+      marginBottom: 16
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Company name",
+    value: form.company,
+    onChange: v => setForm(p => ({
+      ...p,
+      company: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Email",
+    value: form.email,
+    onChange: v => setForm(p => ({
+      ...p,
+      email: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Address",
+    value: form.address,
+    onChange: v => setForm(p => ({
+      ...p,
+      address: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Telephone",
+    value: form.tel,
+    onChange: v => setForm(p => ({
+      ...p,
+      tel: v
+    }))
+  })), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Contacts",
+    action: /*#__PURE__*/React.createElement(Btn, {
+      onClick: () => setAddingCont(true),
+      color: GRN,
+      small: true
+    }, "+ Add Contact")
+  }), addingCont && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: "#EEF3FA",
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: 12,
+      marginBottom: 10
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr 1fr 1fr",
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Name",
+    value: contForm.name,
+    onChange: v => setContForm(p => ({
+      ...p,
+      name: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Title",
+    value: contForm.title,
+    onChange: v => setContForm(p => ({
+      ...p,
+      title: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Email",
+    value: contForm.email,
+    onChange: v => setContForm(p => ({
+      ...p,
+      email: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Tel",
+    value: contForm.tel,
+    onChange: v => setContForm(p => ({
+      ...p,
+      tel: v
+    }))
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement(Btn, {
+    onClick: addContact,
+    color: GRN,
+    small: true
+  }, "Add"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => setAddingCont(false),
+    color: MUT,
+    small: true
+  }, "Cancel"))), form.contacts.map(c => /*#__PURE__*/React.createElement("div", {
+    key: c.id,
+    style: {
+      display: "flex",
+      alignItems: "center",
+      gap: 10,
+      padding: "8px 12px",
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      marginBottom: 6
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 600,
+      fontSize: 12
+    }
+  }, c.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT
+    }
+  }, c.title, c.email ? ` · ${c.email}` : "", c.tel ? ` · ${c.tel}` : "")), /*#__PURE__*/React.createElement("button", {
+    onClick: () => removeContact(c.id),
+    style: {
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      padding: "2px 8px",
+      cursor: "pointer",
+      fontSize: 11
+    }
+  }, "\u2715"))), !form.contacts.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: MUT,
+      fontSize: 12,
+      fontStyle: "italic",
+      padding: "8px 0"
+    }
+  }, "No contacts yet."))));
+}
+
+/* ═══ HISTORY ═══ */
+function HistoryView({
+  history,
+  setHistory,
+  onLoad
+}) {
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const filtered = useMemo(() => history.filter(q => {
+    const q2 = search.toLowerCase();
+    const matchS = filterStatus === "all" || q.status === filterStatus;
+    const matchQ = !q2 || (q.refNo || "").toLowerCase().includes(q2) || (q.client?.company || "").toLowerCase().includes(q2);
+    return matchS && matchQ;
+  }), [history, search, filterStatus]);
+  const updateStatus = (id, status) => setHistory(p => p.map(q => q.id === id ? {
+    ...q,
+    status
+  } : q));
+  const deleteQ = id => {
+    if (window.confirm("Delete this quote?")) setHistory(p => p.filter(q => q.id !== id));
+  };
+  const duplicate = q => {
+    const n = {
+      ...q,
+      id: uid(),
+      savedAt: new Date().toISOString(),
+      refNo: q.refNo + "(copy)",
+      status: "draft"
+    };
+    setHistory(p => [n, ...p]);
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 16px",
+      background: WHT,
+      borderBottom: `1px solid ${BRD}`,
+      flexShrink: 0,
+      display: "flex",
+      gap: 8,
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    value: search,
+    onChange: e => setSearch(e.target.value),
+    placeholder: "\uD83D\uDD0D Ref or client...",
+    style: {
+      flex: 1,
+      fontSize: 12,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "6px 10px"
+    }
+  }), /*#__PURE__*/React.createElement("select", {
+    value: filterStatus,
+    onChange: e => setFilterStatus(e.target.value),
+    style: {
+      fontSize: 12,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "6px 8px"
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "all"
+  }, "All statuses"), STATUS_LIST.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s,
+    value: s
+  }, s.charAt(0).toUpperCase() + s.slice(1)))), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: MUT
+    }
+  }, filtered.length, " quotes")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto"
+    }
+  }, !filtered.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 60,
+      textAlign: "center",
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "No quotes found. Save from the New Quote tab."), filtered.length > 0 && /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", {
+    style: {
+      position: "sticky",
+      top: 0
+    }
+  }, /*#__PURE__*/React.createElement("tr", {
+    style: {
+      background: NAV,
+      color: WHT
+    }
+  }, /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "11%"
+    }
+  }, "Ref"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "10%"
+    }
+  }, "Date"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "18%"
+    }
+  }, "Client"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "15%"
+    }
+  }, "Salesperson"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "left",
+      width: "20%"
+    }
+  }, "Templates"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "right",
+      width: "8%"
+    }
+  }, "Total"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center",
+      width: "10%"
+    }
+  }, "Status"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "8px 12px",
+      textAlign: "center",
+      width: "8%"
+    }
+  }, "Actions"))), /*#__PURE__*/React.createElement("tbody", null, filtered.map((q, i) => {
+    const sym = currSym(q.currency || "USD");
+    const total = (q.selIds || []).reduce((s, id) => {
+      const ts = q.qStates?.[id];
+      const tpl = (q._tmpls || []).find(t => t.id === id);
+      return ts && tpl ? s + effPrice(tpl, ts) * ts.samples : s;
+    }, 0);
+    return /*#__PURE__*/React.createElement("tr", {
+      key: q.id,
+      style: {
+        background: i % 2 === 0 ? WHT : GRY,
+        borderBottom: `1px solid ${BRD}`
+      }
+    }, /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        fontWeight: 700,
+        color: NAV
+      }
+    }, q.refNo), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        color: MUT,
+        fontSize: 11
+      }
+    }, q.date), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px"
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontWeight: 600
+      }
+    }, q.client?.company || "—"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 10,
+        color: MUT
+      }
+    }, q.client?.attention || "")), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        fontSize: 11
+      }
+    }, q.issuedBy?.name || "—"), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        fontSize: 10,
+        color: MUT
+      }
+    }, (q.templateNames || []).join(", ") || "—"), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        textAlign: "right",
+        fontWeight: 700,
+        color: NAV
+      }
+    }, total > 0 ? `${Math.round(total * 100) / 100}${sym}` : "—"), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        textAlign: "center"
+      }
+    }, /*#__PURE__*/React.createElement("select", {
+      value: q.status || "draft",
+      onChange: e => updateStatus(q.id, e.target.value),
+      style: {
+        fontSize: 10,
+        padding: "2px 4px",
+        border: `1px solid ${STATUS_COLORS[q.status || "draft"]}`,
+        borderRadius: 4,
+        color: STATUS_COLORS[q.status || "draft"],
+        fontWeight: 600,
+        background: WHT,
+        cursor: "pointer"
+      }
+    }, STATUS_LIST.map(s => /*#__PURE__*/React.createElement("option", {
+      key: s,
+      value: s
+    }, s.charAt(0).toUpperCase() + s.slice(1))))), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "8px 12px",
+        textAlign: "center"
+      }
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => onLoad(q),
+      style: {
+        fontSize: 10,
+        padding: "2px 7px",
+        background: NAV,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer",
+        marginRight: 3
+      }
+    }, "Load"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => duplicate(q),
+      style: {
+        fontSize: 10,
+        padding: "2px 7px",
+        background: TEAL,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer",
+        marginRight: 3
+      }
+    }, "Copy"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => deleteQ(q.id),
+      style: {
+        fontSize: 10,
+        padding: "2px 7px",
+        background: RED,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer"
+      }
+    }, "\u2715")));
+  })))));
+}
+
+/* ═══ SETTINGS ═══ */
+function SettingsView({
+  settings,
+  setSettings
+}) {
+  const [s, setS] = useState(settings);
+  const fileRef = useRef();
+  const apply = () => {
+    setSettings(s);
+    alert("✓ Settings saved");
+  };
+  const updTerm = (arr, idx, val) => setS(p => ({
+    ...p,
+    [arr]: p[arr].map((t, i) => i === idx ? val : t)
+  }));
+  const addTerm = arr => setS(p => ({
+    ...p,
+    [arr]: [...p[arr], ""]
+  }));
+  const delTerm = (arr, idx) => setS(p => ({
+    ...p,
+    [arr]: p[arr].filter((_, i) => i !== idx)
+  }));
+  const handleLogo = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => setS(p => ({
+      ...p,
+      logo: ev.target.result
+    }));
+    r.readAsDataURL(f);
+    e.target.value = "";
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto",
+      padding: 24,
+      background: GRY,
+      height: "100%"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      maxWidth: 800,
+      margin: "0 auto"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 700,
+      color: NAV,
+      marginBottom: 20
+    }
+  }, "\u2699\uFE0F Global Settings"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 20
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 8,
+      padding: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 12,
+      marginBottom: 12,
+      textTransform: "uppercase",
+      letterSpacing: 0.8
+    }
+  }, "Letterhead Logo"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 12,
+      alignItems: "center",
+      marginBottom: 10
+    }
+  }, s.logo ? /*#__PURE__*/React.createElement("img", {
+    src: s.logo,
+    style: {
+      height: 56,
+      maxWidth: 180,
+      objectFit: "contain",
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: 4,
+      background: WHT
+    },
+    alt: "Logo"
+  }) : /*#__PURE__*/React.createElement("div", {
+    style: {
+      width: 180,
+      height: 56,
+      border: `2px dashed ${BRD}`,
+      borderRadius: 6,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      color: MUT,
+      fontSize: 11
+    }
+  }, "No logo uploaded")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => fileRef.current.click(),
+    style: {
+      fontSize: 11,
+      padding: "6px 14px",
+      background: NAV,
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer"
+    }
+  }, "\u2B06 Upload Logo"), s.logo && /*#__PURE__*/React.createElement("button", {
+    onClick: () => setS(p => ({
+      ...p,
+      logo: null
+    })),
+    style: {
+      fontSize: 11,
+      padding: "6px 12px",
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer"
+    }
+  }, "Remove")), /*#__PURE__*/React.createElement("input", {
+    ref: fileRef,
+    type: "file",
+    accept: "image/*",
+    style: {
+      display: "none"
+    },
+    onChange: handleLogo
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 8,
+      padding: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 12,
+      marginBottom: 12,
+      textTransform: "uppercase",
+      letterSpacing: 0.8
+    }
+  }, "Header / Footer Text"), /*#__PURE__*/React.createElement(Inp, {
+    label: "Custom Header",
+    value: s.headerText || "",
+    onChange: v => setS(p => ({
+      ...p,
+      headerText: v
+    })),
+    placeholder: "Optional header text...",
+    rows: 2
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Custom Footer",
+    value: s.footerText || "",
+    onChange: v => setS(p => ({
+      ...p,
+      footerText: v
+    })),
+    placeholder: "Optional footer text...",
+    rows: 2
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 8,
+      padding: 16,
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 12,
+      marginBottom: 12,
+      textTransform: "uppercase",
+      letterSpacing: 0.8
+    }
+  }, "Mandatory Pages Content"), /*#__PURE__*/React.createElement(Inp, {
+    label: "Quality Assurance Text",
+    value: s.mandatoryQA || "",
+    onChange: v => setS(p => ({
+      ...p,
+      mandatoryQA: v
+    })),
+    rows: 4
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Decision Rule Text",
+    value: s.mandatoryDecisionRule || "",
+    onChange: v => setS(p => ({
+      ...p,
+      mandatoryDecisionRule: v
+    })),
+    rows: 4
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 8,
+      padding: 16,
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 12,
+      textTransform: "uppercase",
+      letterSpacing: 0.8
+    }
+  }, "General Terms"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => addTerm("termsGeneral"),
+    color: GRN,
+    small: true
+  }, "+ Add")), s.termsGeneral.map((t, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      display: "flex",
+      gap: 8,
+      marginBottom: 6,
+      alignItems: "flex-start"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: MUT,
+      paddingTop: 6,
+      minWidth: 18
+    }
+  }, i + 1, "."), /*#__PURE__*/React.createElement("textarea", {
+    value: t,
+    onChange: e => updTerm("termsGeneral", i, e.target.value),
+    style: {
+      flex: 1,
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 7px",
+      resize: "vertical",
+      minHeight: 44,
+      boxSizing: "border-box"
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    onClick: () => delTerm("termsGeneral", i),
+    style: {
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      padding: "4px 8px",
+      cursor: "pointer",
+      fontSize: 11,
+      marginTop: 2
+    }
+  }, "\u2715")))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 8,
+      padding: 16,
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: TEAL,
+      fontSize: 12,
+      textTransform: "uppercase",
+      letterSpacing: 0.8
+    }
+  }, "Logistics Terms"), /*#__PURE__*/React.createElement(Btn, {
+    onClick: () => addTerm("termsLogistics"),
+    color: GRN,
+    small: true
+  }, "+ Add")), s.termsLogistics.length === 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: MUT,
+      fontStyle: "italic",
+      fontSize: 12,
+      marginBottom: 8
+    }
+  }, "No logistics terms yet."), s.termsLogistics.map((t, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      display: "flex",
+      gap: 8,
+      marginBottom: 6,
+      alignItems: "flex-start"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: MUT,
+      paddingTop: 6,
+      minWidth: 18
+    }
+  }, i + 1, "."), /*#__PURE__*/React.createElement("textarea", {
+    value: t,
+    onChange: e => updTerm("termsLogistics", i, e.target.value),
+    style: {
+      flex: 1,
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 7px",
+      resize: "vertical",
+      minHeight: 44,
+      boxSizing: "border-box"
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    onClick: () => delTerm("termsLogistics", i),
+    style: {
+      background: RED,
+      color: WHT,
+      border: "none",
+      borderRadius: 4,
+      padding: "4px 8px",
+      cursor: "pointer",
+      fontSize: 11,
+      marginTop: 2
+    }
+  }, "\u2715")))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 20
+    }
+  }, /*#__PURE__*/React.createElement(Btn, {
+    onClick: apply,
+    color: GRN
+  }, "\u2713 Save Global Settings"))));
+}
+
+/* ═══ QUOTE DOCUMENT ═══ */
+function QuoteDoc({
+  client,
+  selIds,
+  qStates,
+  refNo,
+  date,
+  validUntil,
+  issuedBy,
+  notes,
+  tmpls,
+  inventory,
+  settings,
+  vessels,
+  clientSig,
+  language,
+  kits,
+  quoteTerms,
+  currency
+}) {
+  const lang = language || "en";
+  const sym = currSym(currency || settings?.currency || "USD");
+  const invMap = Object.fromEntries(inventory.map(t => [t.id, t]));
+  const kitMap = Object.fromEntries((kits || []).map(k => [k.id, k]));
+  const selTpls = tmpls.filter(t => selIds.includes(t.id));
+  const total = selIds.reduce((s, id) => {
+    const ts = qStates[id],
+      tpl = tmpls.find(t => t.id === id);
+    return ts && tpl ? s + effPrice(tpl, ts) * ts.samples : s;
+  }, 0);
+  const title = selTpls.length > 0 ? `${tr(lang, "Offer for analysis of")} ${selTpls.map(t => t.name).join(", ")} ${tr(lang, "samples")}` : "Offer for Analysis";
+  const docHdr = /*#__PURE__*/React.createElement("div", {
+    style: {
+      borderBottom: `4px solid ${NAV}`,
+      paddingBottom: 10,
+      marginBottom: 12,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "flex-end"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      alignItems: "center",
+      gap: 12
+    }
+  }, settings?.logo && /*#__PURE__*/React.createElement("img", {
+    src: settings.logo,
+    style: {
+      height: 50,
+      maxWidth: 130,
+      objectFit: "contain"
+    },
+    alt: "Logo"
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 21,
+      fontWeight: 700,
+      color: NAV,
+      fontFamily: "Arial,sans-serif",
+      letterSpacing: 1
+    }
+  }, "SPECTRUMLABS ", /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: ORG
+    }
+  }, "S.A.")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif",
+      fontSize: 9,
+      color: MUT,
+      lineHeight: 1.7,
+      marginTop: 1
+    }
+  }, "49 Efplias str., 18537 Piraeus, Greece", /*#__PURE__*/React.createElement("br", null), "Tel: +30 210 4526771 | info@spectrum-labs.gr | www.spectrum-labs.gr"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "right",
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 8.5,
+      color: MUT,
+      lineHeight: 1.7
+    }
+  }, "ISO 9001:2015 \u2014 BV Certificate GR006518", /*#__PURE__*/React.createElement("br", null), "ISO/IEC 17025:2017 \u2014 ESYD Certificate No. 65-8", /*#__PURE__*/React.createElement("br", null), "IBIA Member"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 4,
+      fontSize: 9,
+      fontWeight: 700,
+      color: ORG,
+      border: `1px solid ${ORG}`,
+      padding: "1px 8px",
+      borderRadius: 3,
+      display: "inline-block"
+    }
+  }, tr(lang, "STRICTLY PRIVATE & CONFIDENTIAL"))));
+  const renderTable = (tpl, ts, tableNum) => {
+    const selTests = tpl.testIds.filter(id => ts.tests[id]).map(id => invMap[id]).filter(Boolean);
+    const hasSections = selTests.some(t => t.section);
+    const hasUnit = selTests.some(t => t.unit && t.unit !== "—");
+    const pd = priceDisplay(tpl, ts, sym);
+    const ep = effPrice(tpl, ts);
+    const sub = ep * ts.samples;
+    const hasDiscount = ts.discount && ts.discount.value && +ts.discount.value > 0;
+    const hasUrgency = ts.urgency && ts.urgency !== "none";
+    const originalBase = ts.priceOverride !== "" ? +ts.priceOverride : ts.transport === "with" ? tpl.priceWith : tpl.priceWithout;
+    let groups = [];
+    if (hasSections) {
+      const sMap = {};
+      selTests.forEach(t => {
+        const sec = t.section || "";
+        if (!sMap[sec]) sMap[sec] = [];
+        sMap[sec].push(t);
+      });
+      groups = Object.entries(sMap);
+    } else groups = [["", selTests]];
+    const selectedKitObjs = (ts.selectedKits || []).map(kid => kitMap[kid]).filter(Boolean);
+    return /*#__PURE__*/React.createElement("div", {
+      key: tpl.id,
+      style: {
+        marginBottom: 18
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        background: NAV,
+        color: WHT,
+        padding: "5px 10px",
+        borderRadius: "5px 5px 0 0",
+        fontFamily: "Arial,sans-serif"
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        fontSize: 11,
+        fontWeight: 700
+      }
+    }, tr(lang, "Table"), " ", tableNum, ": ", tpl.name), tpl.subtitle && /*#__PURE__*/React.createElement("span", {
+      style: {
+        fontSize: 9,
+        opacity: 0.75,
+        marginLeft: 8
+      }
+    }, "\u2014 ", tpl.subtitle)), /*#__PURE__*/React.createElement("table", {
+      style: {
+        width: "100%",
+        borderCollapse: "collapse",
+        fontSize: 10,
+        fontFamily: "Arial,sans-serif"
+      }
+    }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
+      style: {
+        background: "#EAF0F8"
+      }
+    }, /*#__PURE__*/React.createElement("th", {
+      style: {
+        padding: "4px 8px",
+        textAlign: "left",
+        border: `1px solid ${BRD}`,
+        width: hasUnit ? "52%" : "65%",
+        fontWeight: 600
+      }
+    }, tr(lang, "Test")), /*#__PURE__*/React.createElement("th", {
+      style: {
+        padding: "4px 8px",
+        textAlign: "left",
+        border: `1px solid ${BRD}`,
+        width: hasUnit ? "33%" : "35%",
+        fontWeight: 600
+      }
+    }, tr(lang, "Method")), hasUnit && /*#__PURE__*/React.createElement("th", {
+      style: {
+        padding: "4px 8px",
+        textAlign: "center",
+        border: `1px solid ${BRD}`,
+        width: "15%",
+        fontWeight: 600
+      }
+    }, tr(lang, "Unit")))), /*#__PURE__*/React.createElement("tbody", null, groups.map(([sec, tests], gi) => [sec && /*#__PURE__*/React.createElement("tr", {
+      key: `sec-${gi}`
+    }, /*#__PURE__*/React.createElement("td", {
+      colSpan: hasUnit ? 3 : 2,
+      style: {
+        padding: "4px 8px",
+        background: "#F0F4FA",
+        fontWeight: 700,
+        fontSize: 9.5,
+        color: NAV,
+        border: `1px solid ${BRD}`,
+        fontStyle: "italic"
+      }
+    }, "\u2014 ", sec)), ...tests.map((t, i) => /*#__PURE__*/React.createElement("tr", {
+      key: t.id,
+      style: {
+        background: i % 2 === 0 ? WHT : "#F8FAFC"
+      }
+    }, /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "3px 8px",
+        border: `1px solid ${BRD}`
+      }
+    }, t.name), /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "3px 8px",
+        border: `1px solid ${BRD}`
+      }
+    }, t.method), hasUnit && /*#__PURE__*/React.createElement("td", {
+      style: {
+        padding: "3px 8px",
+        border: `1px solid ${BRD}`,
+        textAlign: "center"
+      }
+    }, t.unit || "—")))]))), tpl.note && /*#__PURE__*/React.createElement("div", {
+      style: {
+        background: "#F8FAFC",
+        border: `1px solid ${BRD}`,
+        borderTop: "none",
+        padding: "4px 8px",
+        fontSize: 8.5,
+        color: MUT,
+        fontFamily: "Arial,sans-serif",
+        fontStyle: "italic"
+      }
+    }, tpl.note), selectedKitObjs.length > 0 && /*#__PURE__*/React.createElement("div", {
+      style: {
+        border: `1px solid ${BRD}`,
+        borderTop: "none",
+        padding: "5px 8px",
+        background: "#F5FFF5",
+        fontFamily: "Arial,sans-serif"
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 9,
+        fontWeight: 700,
+        color: GRN,
+        marginBottom: 2,
+        textTransform: "uppercase"
+      }
+    }, tr(lang, "Sampling Kit")), selectedKitObjs.map(k => /*#__PURE__*/React.createElement("div", {
+      key: k.id,
+      style: {
+        fontSize: 9.5,
+        marginBottom: 1
+      }
+    }, /*#__PURE__*/React.createElement("strong", null, k.name), ": ", /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: MUT
+      }
+    }, k.description)))), /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 5,
+        fontFamily: "Arial,sans-serif",
+        fontSize: 9.5
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "0 14px",
+        marginBottom: 2
+      }
+    }, /*#__PURE__*/React.createElement("span", null, tr(lang, "Min. qty"), ": ", /*#__PURE__*/React.createElement("strong", null, tpl.minQty)), /*#__PURE__*/React.createElement("span", null, tr(lang, "Turnaround"), ": ", /*#__PURE__*/React.createElement("strong", null, tpl.turnaround)), ts.samples > 1 && /*#__PURE__*/React.createElement("span", null, tr(lang, "Samples"), ": ", /*#__PURE__*/React.createElement("strong", null, ts.samples)), hasDiscount && /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: GRN
+      }
+    }, tr(lang, "Discount"), ": ", /*#__PURE__*/React.createElement("strong", null, ts.discount.type === "percent" ? `${ts.discount.value}%` : `${ts.discount.value}${sym}`), " (from ", originalBase, sym, ")"), hasUrgency && /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: RED
+      }
+    }, tr(lang, "Surcharge"), ": ", /*#__PURE__*/React.createElement("strong", null, "+", ts.urgency, "%"))), pd.type === "single" && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 2
+      }
+    }, tr(lang, "Charges for analysis"), ": ", /*#__PURE__*/React.createElement("strong", null, pd.text), " ", /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: MUT
+      }
+    }, pd.note), ts.samples > 1 && /*#__PURE__*/React.createElement("span", {
+      style: {
+        marginLeft: 12
+      }
+    }, "\u2014 Total: ", /*#__PURE__*/React.createElement("strong", {
+      style: {
+        color: NAV
+      }
+    }, sub, sym))), pd.type === "both" && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 4,
+        paddingLeft: 8,
+        borderLeft: `3px solid ${ORG}`
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 2
+      }
+    }, tr(lang, "Charges for analysis"), ":"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 1
+      }
+    }, /*#__PURE__*/React.createElement("strong", null, pd.lineA), " ", /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: MUT
+      }
+    }, pd.noteA)), /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 1,
+        color: MUT,
+        fontStyle: "italic",
+        fontSize: 9
+      }
+    }, tr(lang, "or")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, pd.lineB), " ", /*#__PURE__*/React.createElement("span", {
+      style: {
+        color: MUT
+      }
+    }, pd.noteB)), ts.samples > 1 && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginTop: 3,
+        fontSize: 9,
+        color: MUT,
+        fontStyle: "italic"
+      }
+    }, "(per sample \xB7 ", ts.samples, " samples)"))));
+  };
+
+  // Determine which terms to use
+  const customTpl = selTpls.find(t => t.customTerms?.trim());
+  const activeTerms = quoteTerms && quoteTerms.trim() ? quoteTerms.split("\n").filter(t => t.trim()) : customTpl ? customTpl.customTerms.split("\n").filter(t => t.trim()) : settings?.termsGeneral || [];
+  return /*#__PURE__*/React.createElement("div", {
+    id: "print-doc",
+    style: {
+      background: WHT,
+      fontFamily: "Georgia,'Times New Roman',serif",
+      fontSize: 10.5,
+      color: TXT,
+      lineHeight: 1.5
+    }
+  }, settings?.headerText && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif",
+      fontSize: 10,
+      color: MUT,
+      marginBottom: 10,
+      padding: "4px 0",
+      borderBottom: `1px dotted ${BRD}`
+    }
+  }, settings.headerText), docHdr, /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif",
+      fontSize: 14,
+      fontWeight: 700,
+      color: NAV
+    }
+  }, title)), vessels && vessels.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 10,
+      textTransform: "uppercase",
+      marginBottom: 4,
+      paddingBottom: 3,
+      borderBottom: `1.5px solid ${NAV}`
+    }
+  }, tr(lang, "Vessel Information")), /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      fontSize: 10
+    }
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
+    style: {
+      background: "#EAF0F8"
+    }
+  }, /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "4px 8px",
+      border: `1px solid ${BRD}`,
+      textAlign: "left",
+      width: "5%"
+    }
+  }, "#"), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "4px 8px",
+      border: `1px solid ${BRD}`,
+      textAlign: "left"
+    }
+  }, tr(lang, "Vessel Name")), /*#__PURE__*/React.createElement("th", {
+    style: {
+      padding: "4px 8px",
+      border: `1px solid ${BRD}`,
+      textAlign: "left"
+    }
+  }, tr(lang, "IMO Number")))), /*#__PURE__*/React.createElement("tbody", null, vessels.map((v, i) => /*#__PURE__*/React.createElement("tr", {
+    key: v.id,
+    style: {
+      background: i % 2 === 0 ? WHT : "#F8FAFC"
+    }
+  }, /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "3px 8px",
+      border: `1px solid ${BRD}`
+    }
+  }, i + 1), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "3px 8px",
+      border: `1px solid ${BRD}`,
+      fontWeight: 600
+    }
+  }, v.name || "—"), /*#__PURE__*/React.createElement("td", {
+    style: {
+      padding: "3px 8px",
+      border: `1px solid ${BRD}`
+    }
+  }, v.imo || "—")))))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 10,
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      minWidth: 115,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "7px 10px",
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 8,
+      color: MUT,
+      fontWeight: 700,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: 3
+    }
+  }, tr(lang, "Reference")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 11
+    }
+  }, tr(lang, "No."), " ", refNo || "—"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 4,
+      fontSize: 9
+    }
+  }, tr(lang, "Piraeus,"), " ", date), validUntil && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 3,
+      fontSize: 8.5,
+      color: RED
+    }
+  }, tr(lang, "This offer is valid until"), ": ", /*#__PURE__*/React.createElement("strong", null, validUntil))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 2,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "7px 10px",
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 8,
+      color: MUT,
+      fontWeight: 700,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: 3
+    }
+  }, tr(lang, "Attention")), client.attention && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 11
+    }
+  }, client.attention), client.title && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, client.title), client.company && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 600,
+      marginTop: 1
+    }
+  }, client.company), client.address && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, client.address), (client.tel || client.email) && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      marginTop: 2
+    }
+  }, client.tel && /*#__PURE__*/React.createElement("span", null, "Tel: ", client.tel), client.tel && client.email && /*#__PURE__*/React.createElement("span", null, " | "), client.email && /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: NAV2
+    }
+  }, client.email)), !client.attention && !client.company && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: "#ccc",
+      fontStyle: "italic"
+    }
+  }, "Fill in client details \u2192")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      minWidth: 145,
+      border: `1px solid ${BRD}`,
+      borderLeft: `3px solid ${ORG}`,
+      borderRadius: 5,
+      padding: "7px 10px",
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 8,
+      color: MUT,
+      fontWeight: 700,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: 3
+    }
+  }, tr(lang, "Issued by")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 11
+    }
+  }, issuedBy.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, issuedBy.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, issuedBy.subtitle), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      marginTop: 3
+    }
+  }, "M: ", issuedBy.phone))), !selTpls.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      padding: "40px 0",
+      color: "#bbb",
+      fontStyle: "italic",
+      fontFamily: "Arial,sans-serif",
+      fontSize: 12,
+      border: `1px dashed ${BRD}`,
+      borderRadius: 8
+    }
+  }, "\u2190 Select templates from the left panel"), selTpls.map((tpl, idx) => {
+    const ts = qStates[tpl.id];
+    if (!ts) return null;
+    return renderTable(tpl, ts, idx + 1);
+  }), selTpls.length > 0 && selTpls.some(t => qStates[t.id]?.transport !== "both") && /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      justifyContent: "flex-end",
+      alignItems: "center",
+      padding: "8px 14px",
+      background: GRY,
+      borderRadius: 6,
+      border: `1px solid ${BRD}`,
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      marginRight: 12
+    }
+  }, tr(lang, "VAT excluded"), " \xB7 ", selTpls.length, " package", selTpls.length > 1 ? "s" : ""), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 15
+    }
+  }, tr(lang, "TOTAL"), ": ", Math.round(total * 100) / 100, sym)), notes && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif",
+      fontSize: 10,
+      border: `1px solid ${BRD}`,
+      borderLeft: `3px solid ${ORG}`,
+      borderRadius: 4,
+      padding: "6px 10px",
+      background: GRY
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 9,
+      textTransform: "uppercase",
+      marginBottom: 3
+    }
+  }, tr(lang, "Additional Notes")), notes), activeTerms.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 11,
+      marginBottom: 5,
+      paddingBottom: 3,
+      borderBottom: `2px solid ${NAV}`
+    }
+  }, tr(lang, "General Terms")), /*#__PURE__*/React.createElement("ul", {
+    style: {
+      margin: 0,
+      paddingLeft: 16
+    }
+  }, activeTerms.map((t, i) => /*#__PURE__*/React.createElement("li", {
+    key: i,
+    style: {
+      fontSize: 9,
+      color: TXT,
+      marginBottom: 3
+    }
+  }, t)))), settings?.termsLogistics?.length > 0 && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: TEAL,
+      fontSize: 11,
+      marginBottom: 5,
+      paddingBottom: 3,
+      borderBottom: `2px solid ${TEAL}`
+    }
+  }, tr(lang, "Logistics Terms")), /*#__PURE__*/React.createElement("ul", {
+    style: {
+      margin: 0,
+      paddingLeft: 16
+    }
+  }, settings.termsLogistics.map((t, i) => /*#__PURE__*/React.createElement("li", {
+    key: i,
+    style: {
+      fontSize: 9,
+      color: TXT,
+      marginBottom: 3
+    }
+  }, t)))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 12,
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 10,
+      textTransform: "uppercase",
+      marginBottom: 8,
+      paddingBottom: 3,
+      borderBottom: `1.5px solid ${NAV}`
+    }
+  }, tr(lang, "Signatures")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 20
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "10px 12px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      fontWeight: 700,
+      color: MUT,
+      textTransform: "uppercase",
+      marginBottom: 4
+    }
+  }, tr(lang, "For the Client")), clientSig?.name && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 600,
+      fontSize: 11
+    }
+  }, clientSig.name), clientSig?.title && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, clientSig.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 28,
+      borderTop: `1px solid ${BRD}`,
+      paddingTop: 4,
+      fontSize: 8.5,
+      color: MUT
+    }
+  }, "Signature & Date")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      border: `1px solid ${BRD}`,
+      borderLeft: `3px solid ${ORG}`,
+      borderRadius: 5,
+      padding: "10px 12px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      fontWeight: 700,
+      color: MUT,
+      textTransform: "uppercase",
+      marginBottom: 4
+    }
+  }, tr(lang, "For Spectrumlabs S.A.")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 600,
+      fontSize: 11
+    }
+  }, issuedBy.name), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT
+    }
+  }, issuedBy.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 28,
+      borderTop: `1px solid ${BRD}`,
+      paddingTop: 4,
+      fontSize: 8.5,
+      color: MUT
+    }
+  }, "Signature & Date")))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif",
+      fontSize: 8.5,
+      color: MUT,
+      borderTop: `1px solid ${BRD}`,
+      paddingTop: 8
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: {
+      color: NAV,
+      fontSize: 9
+    }
+  }, "Spectrumlabs S.A."), " \u2014 Piraeus, Greece. Supporting the marine industry for over 55 years. Accredited under ISO 9001:2015 (BV Cert. GR006518) and ISO/IEC 17025:2017 (ESYD Cert. No. 65-8). GDPR (EU) 2016/679 compliant."), settings?.footerText && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6,
+      fontFamily: "Arial,sans-serif",
+      fontSize: 8.5,
+      color: MUT,
+      borderTop: `1px dotted ${BRD}`,
+      paddingTop: 6
+    }
+  }, settings.footerText), /*#__PURE__*/React.createElement("div", {
+    style: {
+      pageBreakBefore: "always",
+      paddingTop: 8
+    }
+  }, docHdr, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      marginBottom: 18
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 700,
+      color: NAV
+    }
+  }, tr(lang, "Company Profile")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT,
+      marginTop: 2
+    }
+  }, "Spectrumlabs S.A. \u2014 An Overview")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 16,
+      marginBottom: 16
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "12px 14px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 11,
+      marginBottom: 8,
+      paddingBottom: 4,
+      borderBottom: `2px solid ${NAV}`
+    }
+  }, "About Spectrumlabs S.A."), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9.5,
+      color: TXT,
+      lineHeight: 1.8
+    }
+  }, "Spectrumlabs S.A. is a fully independent analytical laboratory headquartered in Piraeus, Greece \u2014 the heart of global shipping. With over ", /*#__PURE__*/React.createElement("strong", null, "55 years of continuous operation"), ", we provide comprehensive marine, fuel, water and lubricant analysis services to shipowners, operators, charterers, and port agents worldwide.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("br", null), "Our laboratory is equipped with state-of-the-art instrumentation and staffed by experienced chemists, ensuring accurate, timely and legally defensible results. We operate 365 days a year with rapid turnaround options to support the maritime industry's demanding schedules.")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "12px 14px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 11,
+      marginBottom: 8,
+      paddingBottom: 4,
+      borderBottom: `2px solid ${NAV}`
+    }
+  }, "Accreditations & Memberships"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9.5,
+      color: TXT,
+      lineHeight: 2
+    }
+  }, /*#__PURE__*/React.createElement("div", null, "\uD83C\uDFC5 ", /*#__PURE__*/React.createElement("strong", null, "ISO 9001:2015"), " \u2014 Quality Management System", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: MUT,
+      fontSize: 9
+    }
+  }, "Bureau Veritas Certificate GR006518")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6
+    }
+  }, "\uD83C\uDFC5 ", /*#__PURE__*/React.createElement("strong", null, "ISO/IEC 17025:2017"), " \u2014 Testing Laboratory Accreditation", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: MUT,
+      fontSize: 9
+    }
+  }, "ESYD (Hellenic Accreditation System) Certificate No. 65-8")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6
+    }
+  }, "\uD83E\uDD1D ", /*#__PURE__*/React.createElement("strong", null, "IBIA Member"), " \u2014 International Bunker Industry Association"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 6
+    }
+  }, "\uD83D\uDCCB ", /*#__PURE__*/React.createElement("strong", null, "GDPR (EU) 2016/679"), " \u2014 Data Protection Compliant")))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr 1fr",
+      gap: 12,
+      marginBottom: 16
+    }
+  }, [{
+    icon: "⚗️",
+    title: "Marine Fuels",
+    text: "Full ISO 8217 testing for VLSFO, ULSFO, HSFO, MGO, MDO. Rapid turnaround within 30 hours."
+  }, {
+    icon: "💧",
+    title: "Water Analysis",
+    text: "Potable water, ballast water (BWTS), cooling water. Physicochemical and microbiological testing."
+  }, {
+    icon: "🛢️",
+    title: "Lubricating Oils",
+    text: "Engine, hydraulic, gear and turbine oils. Wear metals, additives, contamination analysis."
+  }].map((s, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "10px 12px",
+      textAlign: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 22,
+      marginBottom: 5
+    }
+  }, s.icon), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 10,
+      marginBottom: 5
+    }
+  }, s.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      lineHeight: 1.6
+    }
+  }, s.text)))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid #A7C4E0`,
+      borderRadius: 7,
+      padding: "10px 14px",
+      background: "#EAF3FF",
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 10,
+      marginBottom: 4
+    }
+  }, "Contact Information"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 20,
+      fontSize: 9.5,
+      color: TXT
+    }
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDCCD 49 Efplias str., 18537 Piraeus, Greece"), /*#__PURE__*/React.createElement("span", null, "\uD83D\uDCDE +30 210 4526771"), /*#__PURE__*/React.createElement("span", null, "\u2709\uFE0F info@spectrum-labs.gr"), /*#__PURE__*/React.createElement("span", null, "\uD83C\uDF10 www.spectrum-labs.gr"))))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      pageBreakBefore: "always",
+      paddingTop: 8
+    }
+  }, docHdr, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      marginBottom: 18
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 700,
+      color: NAV
+    }
+  }, tr(lang, "Quality Assurance")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT,
+      marginTop: 2
+    }
+  }, "Our Commitment to Analytical Excellence")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid #A7C4E0`,
+      borderRadius: 7,
+      padding: "14px 16px",
+      background: "#EAF3FF",
+      marginBottom: 14
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: TXT,
+      lineHeight: 1.8
+    }
+  }, settings?.mandatoryQA || DEFAULT_SETTINGS.mandatoryQA)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 14,
+      marginBottom: 14
+    }
+  }, [{
+    title: "Certified Reference Materials (CRMs)",
+    text: "All analytical methods employ internationally certified reference materials traceable to NIST, IRMM or equivalent bodies. CRMs are used daily during instrument calibration and sample analysis to ensure consistent accuracy."
+  }, {
+    title: "Proficiency Testing",
+    text: "Spectrumlabs participates in international proficiency testing (PT) schemes covering all major test methods. PT results are monitored against acceptance criteria and corrective actions are implemented where required."
+  }, {
+    title: "Method Validation",
+    text: "All test methods are validated or verified prior to use. Validation data includes accuracy, precision, linearity, LOD/LOQ, robustness and measurement uncertainty in accordance with ISO/IEC 17025:2017 requirements."
+  }, {
+    title: "Measurement Uncertainty",
+    text: "Expanded uncertainty is calculated for all accredited parameters using a GUM-compliant approach (k=2, approx. 95% confidence level). Uncertainty values are available upon request and reported where contractually required."
+  }, {
+    title: "Internal Quality Control",
+    text: "Each analytical run includes appropriate QC samples (blanks, duplicates, spikes or CRMs). Out-of-control results trigger mandatory investigation before sample results are released."
+  }, {
+    title: "Document & Record Control",
+    text: "All quality records including raw data, calibration logs, QC charts, method SOPs and personnel training records are maintained and controlled in accordance with ISO 9001:2015 and ISO/IEC 17025:2017."
+  }].map((item, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "10px 12px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 10,
+      marginBottom: 5
+    }
+  }, item.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: TXT,
+      lineHeight: 1.7
+    }
+  }, item.text)))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "10px 14px",
+      background: GRY,
+      fontSize: 9,
+      color: MUT
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: {
+      color: NAV
+    }
+  }, "Scope of Accreditation:"), " The accreditation under ISO/IEC 17025:2017 (ESYD Cert. No. 65-8) covers specific test methods as listed in the scope document available at www.esyd.gr. Parameters marked (*) in the analysis tables are outside the accredited scope."))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      pageBreakBefore: "always",
+      paddingTop: 8
+    }
+  }, docHdr, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontFamily: "Arial,sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      textAlign: "center",
+      marginBottom: 18
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 700,
+      color: NAV
+    }
+  }, tr(lang, "Decision Rule")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT,
+      marginTop: 2
+    }
+  }, "Conformity Assessment \u2014 ISO/IEC 17025:2017 \xA77.8.6")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid #A7C4E0`,
+      borderRadius: 7,
+      padding: "14px 16px",
+      background: "#EAF3FF",
+      marginBottom: 14
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: TXT,
+      lineHeight: 1.8
+    }
+  }, settings?.mandatoryDecisionRule || DEFAULT_SETTINGS.mandatoryDecisionRule)), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginBottom: 14
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: NAV,
+      fontSize: 11,
+      marginBottom: 10,
+      paddingBottom: 4,
+      borderBottom: `2px solid ${NAV}`
+    }
+  }, "Conformity Assessment Methodology"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 12
+    }
+  }, [{
+    title: "Simple Acceptance Rule (Default)",
+    color: GRN,
+    text: "Applied when no specific conformity statement is requested by the client. A result is reported as PASS when the measured value, without consideration of uncertainty, does not exceed the specification limit. No statement of conformity or non-conformity is made unless explicitly requested."
+  }, {
+    title: "Guard Band Method (Upon Request)",
+    color: ORG,
+    text: "When a conformity statement is requested, a guard band equal to the expanded uncertainty (U, k=2) is applied to the specification limit. The result is declared CONFORMANT only when the measured value minus U does not exceed the limit, reducing the probability of false conformity declarations."
+  }, {
+    title: "Non-Conformity Reporting",
+    color: RED,
+    text: "When a result exceeds the specification limit (considering the applicable decision rule), the report will include a clear statement of non-conformity. The client is notified immediately when results of critical significance are obtained, prior to formal report issuance."
+  }, {
+    title: "Client-Specific Rules",
+    color: NAV,
+    text: "Spectrumlabs can apply client-specific or contractually agreed decision rules upon written request. Such rules must be communicated prior to sample receipt and will be documented in the test report. Contact our laboratory for further information."
+  }].map((item, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      border: `1.5px solid ${item.color}22`,
+      borderLeft: `3px solid ${item.color}`,
+      borderRadius: 6,
+      padding: "10px 12px",
+      background: item.color + "08"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      color: item.color,
+      fontSize: 10,
+      marginBottom: 5
+    }
+  }, item.title), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: TXT,
+      lineHeight: 1.7
+    }
+  }, item.text))))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "10px 14px",
+      background: GRY,
+      fontSize: 9,
+      color: MUT,
+      marginBottom: 10
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: {
+      color: NAV
+    }
+  }, "Reference Standards:"), " This decision rule policy is established in accordance with ISO/IEC 17025:2017 \xA77.8.6, ILAC-G8:09/2019 \"Guidelines on Decision Rules and Statements of Conformity\", and EURACHEM/CITAC CG4 \"Quantifying Uncertainty in Analytical Measurement\"."), /*#__PURE__*/React.createElement("div", {
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "10px 14px",
+      background: GRY,
+      fontSize: 9,
+      color: MUT
+    }
+  }, /*#__PURE__*/React.createElement("strong", {
+    style: {
+      color: NAV
+    }
+  }, "Disclaimer:"), " Test results apply solely to the items tested. Results shall not be used for advertising or publicity purposes without prior written approval from Spectrumlabs S.A. Reports may not be reproduced other than in full, except with the prior written approval of the laboratory."))));
+}
+
+/* ═══ QUOTE BUILDER ═══ */
+function QuoteView({
+  tmpls,
+  inventory,
+  settings,
+  setSettings,
+  clients,
+  kits,
+  salespersons,
+  history,
+  setHistory
+}) {
+  const today = new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric"
+  });
+  const [selIds, setSelIds] = useState([]);
+  const [qStates, setQStates] = useState({});
+  const [client, setClient] = useState({
+    attention: "",
+    title: "",
+    company: "",
+    address: "",
+    tel: "",
+    email: ""
+  });
+  const [refNo, setRefNo] = useState("");
+  const [date, setDate] = useState(today);
+  const [validUntil, setValidUntil] = useState("");
+  const [issuedBy, setIssuedBy] = useState(salespersons[0] || {
+    name: "",
+    title: "",
+    subtitle: "",
+    phone: ""
+  });
+  const [notes, setNotes] = useState("");
+  const [vessels, setVessels] = useState([]);
+  const [clientSig, setClientSig] = useState({
+    name: "",
+    title: ""
+  });
+  const [language, setLanguage] = useState("en");
+  const [status, setStatus] = useState("draft");
+  const [currency, setCurrency] = useState(settings?.currency || "USD");
+  const [quoteTerms, setQuoteTerms] = useState("");
+  const [useCustomTerms, setUseCustomTerms] = useState(false);
+  const [showClientPicker, setShowClientPicker] = useState(false);
+  const [showSavedMsg, setShowSavedMsg] = useState(false);
+  const [showTermsEditor, setShowTermsEditor] = useState(false);
+  const sym = currSym(currency);
+  const docRef = useRef(null);
+  const handlePrint = () => {
+    const el = document.getElementById("print-doc");
+    if (!el) {
+      window.print();
+      return;
+    }
+    const html = el.innerHTML;
+    const pw = window.open("", "_blank", "width=900,height=700");
+    if (!pw) return;
+    pw.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Spectrumlabs Quotation</title><style>
+      *{box-sizing:border-box;margin:0;padding:0}
+      body{font-family:Arial,sans-serif;background:white;padding:10mm 12mm}
+      @media print{body{padding:0}@page{size:A4;margin:10mm 12mm}}
+      table{border-collapse:collapse}
+      img{max-width:100%;height:auto}
+    </style></head><body>${html}</body></html>`);
+    pw.document.close();
+    pw.onload = () => {
+      pw.focus();
+      pw.print();
+    };
+    setTimeout(() => {
+      if (pw && !pw.closed) pw.print();
+    }, 800);
+  };
+  useEffect(() => {
+    if (!refNo) {
+      const {
+        refNo: r,
+        year,
+        seq
+      } = genRefNo(settings);
+      setRefNo(r);
+      setSettings(p => ({
+        ...p,
+        lastRefYear: year,
+        lastRefSeq: seq
+      }));
+    }
+  }, []);
+  const toggleTpl = id => {
+    const tpl = tmpls.find(t => t.id === id);
+    if (!tpl) return;
+    if (selIds.includes(id)) {
+      setSelIds(p => p.filter(x => x !== id));
+    } else {
+      setSelIds(p => [...p, id]);
+      if (!qStates[id]) setQStates(p => ({
+        ...p,
+        [id]: initQState(tpl)
+      }));
+    }
+  };
+  const updQ = (id, patch) => setQStates(p => ({
+    ...p,
+    [id]: {
+      ...p[id],
+      ...patch
+    }
+  }));
+  const togTest = (tId, testId) => setQStates(p => ({
+    ...p,
+    [tId]: {
+      ...p[tId],
+      tests: {
+        ...p[tId].tests,
+        [testId]: !p[tId].tests[testId]
+      }
+    }
+  }));
+  const togKit = (tId, kid) => setQStates(p => {
+    const cur = p[tId].selectedKits || [];
+    return {
+      ...p,
+      [tId]: {
+        ...p[tId],
+        selectedKits: cur.includes(kid) ? cur.filter(x => x !== kid) : [...cur, kid]
+      }
+    };
+  });
+  const addVessel = () => setVessels(p => [...p, {
+    id: uid(),
+    name: "",
+    imo: ""
+  }]);
+  const updVessel = (id, f, v) => setVessels(p => p.map(x => x.id === id ? {
+    ...x,
+    [f]: v
+  } : x));
+  const removeVessel = id => setVessels(p => p.filter(v => v.id !== id));
+  const saveToHistory = () => {
+    const snapshot = {
+      id: uid(),
+      savedAt: new Date().toISOString(),
+      status,
+      client,
+      refNo,
+      date,
+      validUntil,
+      issuedBy,
+      notes,
+      vessels,
+      clientSig,
+      language,
+      currency,
+      quoteTerms,
+      selIds,
+      qStates,
+      templateNames: selIds.map(id => tmpls.find(t => t.id === id)?.name).filter(Boolean),
+      _tmpls: tmpls.map(t => ({
+        id: t.id,
+        name: t.name,
+        priceWith: t.priceWith,
+        priceWithout: t.priceWithout
+      }))
+    };
+    setHistory(p => [snapshot, ...p]);
+    setShowSavedMsg(true);
+    setTimeout(() => setShowSavedMsg(false), 2500);
+  };
+  const handleEmailDraft = () => {
+    const total = selIds.reduce((s, id) => {
+      const ts = qStates[id],
+        tpl = tmpls.find(t => t.id === id);
+      return ts && tpl ? s + effPrice(tpl, ts) * ts.samples : s;
+    }, 0);
+    const sub = encodeURIComponent(`Quotation No. ${refNo} — Spectrumlabs S.A.`);
+    const body = encodeURIComponent(`Dear ${client.attention || client.company || "Sir/Madam"},\n\nPlease find our quotation No. ${refNo} dated ${date}.\n\nPackages: ${selIds.map(id => tmpls.find(t => t.id === id)?.name).filter(Boolean).join(", ")}\nTotal: ${Math.round(total * 100) / 100}${sym}${validUntil ? `\nValid until: ${validUntil}` : ""}\n\nBest regards,\n${issuedBy.name}\n${issuedBy.title}\nSpectrumlabs S.A.\nM: ${issuedBy.phone}`);
+    window.open(`mailto:${client.email || ""}?subject=${sub}&body=${body}`);
+  };
+  const templateKits = tplId => (kits || []).filter(k => k.linkedTemplates?.includes(tplId));
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      height: "100%",
+      overflow: "hidden"
+    }
+  }, showClientPicker && /*#__PURE__*/React.createElement(Modal, {
+    title: "Client Address Book",
+    onClose: () => setShowClientPicker(false),
+    width: 600
+  }, !clients.length ? /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: MUT,
+      fontStyle: "italic",
+      textAlign: "center",
+      padding: 24
+    }
+  }, "No clients yet. Add in the Clients tab.") : clients.map(c => /*#__PURE__*/React.createElement("div", {
+    key: c.id,
+    style: {
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "10px 14px",
+      marginBottom: 8,
+      cursor: "pointer",
+      background: WHT
+    },
+    onClick: () => {
+      const fc = c.contacts?.[0];
+      setClient({
+        attention: fc?.name || "",
+        title: fc?.title || "",
+        company: c.company,
+        address: c.address || "",
+        tel: fc?.tel || c.tel || "",
+        email: fc?.email || c.email || ""
+      });
+      setShowClientPicker(false);
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 13,
+      color: NAV
+    }
+  }, c.company), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT
+    }
+  }, c.address), c.contacts?.map(ct => /*#__PURE__*/React.createElement("div", {
+    key: ct.id,
+    style: {
+      fontSize: 11,
+      color: NAV2,
+      marginTop: 3
+    }
+  }, "\uD83D\uDC64 ", ct.name, ct.title ? ` — ${ct.title}` : ""))))), /*#__PURE__*/React.createElement("div", {
+    className: "np",
+    style: {
+      width: 315,
+      flexShrink: 0,
+      borderRight: `1px solid ${BRD}`,
+      display: "flex",
+      flexDirection: "column",
+      background: GRY,
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflowY: "auto",
+      padding: "10px 12px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr 1fr",
+      gap: 6,
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      display: "block",
+      marginBottom: 2
+    }
+  }, "Status"), /*#__PURE__*/React.createElement("select", {
+    value: status,
+    onChange: e => setStatus(e.target.value),
+    style: {
+      width: "100%",
+      fontSize: 10,
+      border: `1.5px solid ${STATUS_COLORS[status]}`,
+      borderRadius: 5,
+      padding: "4px 5px",
+      color: STATUS_COLORS[status],
+      fontWeight: 600
+    }
+  }, STATUS_LIST.map(s => /*#__PURE__*/React.createElement("option", {
+    key: s,
+    value: s
+  }, s.charAt(0).toUpperCase() + s.slice(1))))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      display: "block",
+      marginBottom: 2
+    }
+  }, "Language"), /*#__PURE__*/React.createElement("select", {
+    value: language,
+    onChange: e => setLanguage(e.target.value),
+    style: {
+      width: "100%",
+      fontSize: 10,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "4px 5px"
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "en"
+  }, "\uD83C\uDDEC\uD83C\uDDE7 English"), /*#__PURE__*/React.createElement("option", {
+    value: "gr"
+  }, "\uD83C\uDDEC\uD83C\uDDF7 Greek"))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      display: "block",
+      marginBottom: 2
+    }
+  }, "Currency"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 3
+    }
+  }, ["USD", "EUR"].map(c => /*#__PURE__*/React.createElement("button", {
+    key: c,
+    onClick: () => setCurrency(c),
+    style: {
+      flex: 1,
+      fontSize: 10,
+      padding: "4px 2px",
+      borderRadius: 4,
+      cursor: "pointer",
+      border: `1.5px solid ${currency === c ? ORG : BRD}`,
+      background: currency === c ? "#FFF5EC" : WHT,
+      color: currency === c ? ORG : TXT,
+      fontWeight: currency === c ? 700 : 400
+    }
+  }, c === "USD" ? "$ USD" : "€ EUR"))))), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Client Details",
+    action: /*#__PURE__*/React.createElement("button", {
+      onClick: () => setShowClientPicker(true),
+      style: {
+        fontSize: 9,
+        padding: "2px 8px",
+        background: NAV,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer"
+      }
+    }, "\uD83D\uDCCB Address Book")
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Attention (name)",
+    value: client.attention,
+    onChange: v => setClient(p => ({
+      ...p,
+      attention: v
+    })),
+    placeholder: "Mr./Ms. Full Name"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Title / Position",
+    value: client.title,
+    onChange: v => setClient(p => ({
+      ...p,
+      title: v
+    })),
+    placeholder: "Technical Manager"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Company",
+    value: client.company,
+    onChange: v => setClient(p => ({
+      ...p,
+      company: v
+    })),
+    placeholder: "Company name"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Address",
+    value: client.address,
+    onChange: v => setClient(p => ({
+      ...p,
+      address: v
+    })),
+    placeholder: "Street, City, Country"
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Telephone",
+    value: client.tel,
+    onChange: v => setClient(p => ({
+      ...p,
+      tel: v
+    })),
+    placeholder: "+30 ..."
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Email",
+    value: client.email,
+    onChange: v => setClient(p => ({
+      ...p,
+      email: v
+    })),
+    placeholder: "email@..."
+  })), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Client Signatory"
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Name",
+    value: clientSig.name,
+    onChange: v => setClientSig(p => ({
+      ...p,
+      name: v
+    })),
+    placeholder: "Full name"
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Title",
+    value: clientSig.title,
+    onChange: v => setClientSig(p => ({
+      ...p,
+      title: v
+    })),
+    placeholder: "Position"
+  })), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Quote Info"
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Reference No.",
+    value: refNo,
+    onChange: setRefNo
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Date",
+    value: date,
+    onChange: setDate
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Valid Until",
+    value: validUntil,
+    onChange: setValidUntil,
+    placeholder: "e.g. 30 April 2026"
+  })), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Salesperson"
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "8px 10px",
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement("label", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      fontWeight: 600,
+      textTransform: "uppercase",
+      display: "block",
+      marginBottom: 4
+    }
+  }, "Select from Inventory"), /*#__PURE__*/React.createElement("select", {
+    value: issuedBy.name || "",
+    onChange: e => {
+      const sp = salespersons.find(s => s.name === e.target.value);
+      if (sp) setIssuedBy({
+        name: sp.name,
+        title: sp.title,
+        subtitle: sp.subtitle || "",
+        phone: sp.phone,
+        email: sp.email
+      });
+    },
+    style: {
+      width: "100%",
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 8px",
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u2014 Select salesperson \u2014"), salespersons.map(sp => /*#__PURE__*/React.createElement("option", {
+    key: sp.id,
+    value: sp.name
+  }, sp.name, " \xB7 ", sp.title))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 6
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Name",
+    value: issuedBy.name,
+    onChange: v => setIssuedBy(p => ({
+      ...p,
+      name: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Title",
+    value: issuedBy.title,
+    onChange: v => setIssuedBy(p => ({
+      ...p,
+      title: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Credentials",
+    value: issuedBy.subtitle || "",
+    onChange: v => setIssuedBy(p => ({
+      ...p,
+      subtitle: v
+    }))
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "Mobile",
+    value: issuedBy.phone,
+    onChange: v => setIssuedBy(p => ({
+      ...p,
+      phone: v
+    }))
+  }))), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Vessel Information",
+    action: /*#__PURE__*/React.createElement("button", {
+      onClick: addVessel,
+      style: {
+        fontSize: 9,
+        padding: "2px 8px",
+        background: GRN,
+        color: WHT,
+        border: "none",
+        borderRadius: 4,
+        cursor: "pointer"
+      }
+    }, "+ Add")
+  }), !vessels.length && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 10,
+      color: MUT,
+      fontStyle: "italic",
+      marginBottom: 8
+    }
+  }, "No vessels added."), vessels.map((v, i) => /*#__PURE__*/React.createElement("div", {
+    key: v.id,
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 6,
+      padding: "6px 8px",
+      marginBottom: 6
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 4
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 10,
+      fontWeight: 600,
+      color: NAV
+    }
+  }, "Vessel ", i + 1), /*#__PURE__*/React.createElement("button", {
+    onClick: () => removeVessel(v.id),
+    style: {
+      background: "none",
+      border: "none",
+      color: RED,
+      cursor: "pointer",
+      fontSize: 12
+    }
+  }, "\u2715")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: 4
+    }
+  }, /*#__PURE__*/React.createElement(Inp, {
+    label: "Vessel Name",
+    value: v.name,
+    onChange: val => updVessel(v.id, "name", val),
+    placeholder: "M/V Example",
+    style: {
+      marginBottom: 0
+    }
+  }), /*#__PURE__*/React.createElement(Inp, {
+    label: "IMO Number",
+    value: v.imo,
+    onChange: val => updVessel(v.id, "imo", val),
+    placeholder: "1234567",
+    style: {
+      marginBottom: 0
+    }
+  })))), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Select Templates"
+  }), tmpls.map(t => {
+    const sel = selIds.includes(t.id);
+    const ts = qStates[t.id];
+    const tplKits = templateKits(t.id);
+    return /*#__PURE__*/React.createElement("div", {
+      key: t.id
+    }, /*#__PURE__*/React.createElement("div", {
+      onClick: () => toggleTpl(t.id),
+      style: {
+        cursor: "pointer",
+        borderRadius: 7,
+        border: `1.5px solid ${sel ? NAV : BRD}`,
+        background: sel ? NAV : WHT,
+        padding: "6px 10px",
+        marginBottom: 5,
+        display: "flex",
+        alignItems: "center",
+        gap: 8
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        width: 17,
+        height: 17,
+        borderRadius: 3,
+        border: `1.5px solid ${sel ? WHT : BRD}`,
+        background: sel ? ORG : "transparent",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        fontSize: 10,
+        color: WHT,
+        fontWeight: 700
+      }
+    }, sel ? "✓" : ""), /*#__PURE__*/React.createElement("div", {
+      style: {
+        flex: 1
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 11,
+        fontWeight: 600,
+        color: sel ? WHT : TXT
+      }
+    }, t.name), /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 9,
+        color: sel ? "rgba(255,255,255,0.65)" : MUT
+      }
+    }, t.softOneName, " \xB7 ", t.priceWithout, sym, "/", t.priceWith, sym)), sel && /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 11,
+        fontWeight: 700,
+        color: ORG
+      }
+    }, "#", selIds.indexOf(t.id) + 1)), sel && ts && /*#__PURE__*/React.createElement("div", {
+      style: {
+        border: `1px solid ${BRD}`,
+        borderRadius: 7,
+        marginBottom: 7,
+        padding: "8px 10px",
+        marginLeft: 4,
+        background: WHT
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        fontWeight: 600,
+        textTransform: "uppercase",
+        marginBottom: 4,
+        letterSpacing: 0.4
+      }
+    }, "Transportation"), /*#__PURE__*/React.createElement(TransportSelect, {
+      value: ts.transport,
+      onChange: v => updQ(t.id, {
+        transport: v
+      }),
+      priceWithout: t.priceWithout,
+      priceWith: t.priceWith,
+      sym: sym
+    }), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "grid",
+        gridTemplateColumns: "1fr 1fr",
+        gap: 5,
+        marginBottom: 5
+      }
+    }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        display: "block",
+        marginBottom: 2,
+        fontWeight: 600,
+        textTransform: "uppercase"
+      }
+    }, "Samples"), /*#__PURE__*/React.createElement("input", {
+      type: "number",
+      min: "1",
+      value: ts.samples,
+      onChange: e => updQ(t.id, {
+        samples: Math.max(1, +e.target.value || 1)
+      }),
+      style: {
+        width: "100%",
+        fontSize: 11,
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        padding: "3px 5px",
+        boxSizing: "border-box"
+      }
+    })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        display: "block",
+        marginBottom: 2,
+        fontWeight: 600,
+        textTransform: "uppercase"
+      }
+    }, "Custom ", sym), /*#__PURE__*/React.createElement("input", {
+      type: "number",
+      placeholder: "Override",
+      value: ts.priceOverride,
+      onChange: e => updQ(t.id, {
+        priceOverride: e.target.value
+      }),
+      style: {
+        width: "100%",
+        fontSize: 11,
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        padding: "3px 5px",
+        boxSizing: "border-box"
+      }
+    }))), /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 5
+      }
+    }, /*#__PURE__*/React.createElement("label", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        fontWeight: 600,
+        textTransform: "uppercase",
+        display: "block",
+        marginBottom: 3
+      }
+    }, "Discount"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "flex",
+        gap: 4
+      }
+    }, /*#__PURE__*/React.createElement("select", {
+      value: ts.discount?.type || "percent",
+      onChange: e => updQ(t.id, {
+        discount: {
+          ...ts.discount,
+          type: e.target.value
+        }
+      }),
+      style: {
+        fontSize: 10,
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        padding: "3px 4px"
+      }
+    }, /*#__PURE__*/React.createElement("option", {
+      value: "percent"
+    }, "%"), /*#__PURE__*/React.createElement("option", {
+      value: "fixed"
+    }, sym, " Fixed")), /*#__PURE__*/React.createElement("input", {
+      type: "number",
+      min: "0",
+      placeholder: "Amount",
+      value: ts.discount?.value || "",
+      onChange: e => updQ(t.id, {
+        discount: {
+          ...ts.discount,
+          value: e.target.value
+        }
+      }),
+      style: {
+        flex: 1,
+        fontSize: 11,
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        padding: "3px 5px"
+      }
+    }))), /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 5
+      }
+    }, /*#__PURE__*/React.createElement("label", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        fontWeight: 600,
+        textTransform: "uppercase",
+        display: "block",
+        marginBottom: 3
+      }
+    }, "Overtime Surcharge"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: "flex",
+        gap: 3
+      }
+    }, ["none", "30", "75", "100"].map(v => /*#__PURE__*/React.createElement("button", {
+      key: v,
+      onClick: () => updQ(t.id, {
+        urgency: v
+      }),
+      style: {
+        flex: 1,
+        fontSize: 9,
+        padding: "3px 1px",
+        borderRadius: 4,
+        cursor: "pointer",
+        border: `1px solid ${ts.urgency === v && v !== "none" ? RED : BRD}`,
+        background: ts.urgency === v ? v === "none" ? GRY : RED + "22" : WHT,
+        color: ts.urgency === v && v !== "none" ? RED : TXT,
+        fontWeight: ts.urgency === v ? 700 : 400
+      }
+    }, v === "none" ? "None" : `+${v}%`)))), tplKits.length > 0 && /*#__PURE__*/React.createElement("div", {
+      style: {
+        marginBottom: 5
+      }
+    }, /*#__PURE__*/React.createElement("label", {
+      style: {
+        fontSize: 9,
+        color: MUT,
+        fontWeight: 600,
+        textTransform: "uppercase",
+        display: "block",
+        marginBottom: 3
+      }
+    }, "Sampling Kits"), tplKits.map(k => /*#__PURE__*/React.createElement("label", {
+      key: k.id,
+      style: {
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 5,
+        padding: "2px 3px",
+        cursor: "pointer",
+        fontSize: 9,
+        borderRadius: 3,
+        background: (ts.selectedKits || []).includes(k.id) ? "#EEF3FA" : "transparent"
+      }
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: (ts.selectedKits || []).includes(k.id),
+      onChange: () => togKit(t.id, k.id),
+      style: {
+        marginTop: 1
+      }
+    }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, k.name), ": ", k.description)))), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", {
+      style: {
+        fontSize: 9,
+        color: NAV,
+        cursor: "pointer",
+        fontWeight: 600
+      }
+    }, "Tests (", Object.values(ts.tests).filter(Boolean).length, "/", t.testIds.length, ")"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        maxHeight: 120,
+        overflowY: "auto",
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        padding: 3,
+        marginTop: 3
+      }
+    }, t.testIds.map(tid => {
+      const inv = inventory.find(i => i.id === tid);
+      if (!inv) return null;
+      return /*#__PURE__*/React.createElement("label", {
+        key: tid,
+        style: {
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 5,
+          padding: "2px 3px",
+          cursor: "pointer",
+          borderRadius: 3,
+          background: ts.tests[tid] ? "#EEF3FA" : "transparent"
+        }
+      }, /*#__PURE__*/React.createElement("input", {
+        type: "checkbox",
+        checked: !!ts.tests[tid],
+        onChange: () => togTest(t.id, tid),
+        style: {
+          marginTop: 1,
+          flexShrink: 0
+        }
+      }), /*#__PURE__*/React.createElement("span", {
+        style: {
+          fontSize: 9,
+          color: TXT,
+          lineHeight: 1.3
+        }
+      }, inv.name));
+    })))));
+  }), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Terms for this Quote",
+    action: /*#__PURE__*/React.createElement("button", {
+      onClick: () => setShowTermsEditor(p => !p),
+      style: {
+        fontSize: 9,
+        padding: "2px 8px",
+        background: useCustomTerms ? ORG : GRY,
+        color: useCustomTerms ? WHT : TXT,
+        border: `1px solid ${BRD}`,
+        borderRadius: 4,
+        cursor: "pointer"
+      }
+    }, useCustomTerms ? "Custom ✓" : "Use Custom")
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      border: `1px solid ${BRD}`,
+      borderRadius: 7,
+      padding: "8px 10px",
+      marginBottom: 8
+    }
+  }, /*#__PURE__*/React.createElement("label", {
+    style: {
+      display: "flex",
+      alignItems: "center",
+      gap: 6,
+      fontSize: 10,
+      cursor: "pointer",
+      marginBottom: 6
+    }
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: useCustomTerms,
+    onChange: e => setUseCustomTerms(e.target.checked)
+  }), "Override global terms for this quote only"), useCustomTerms && /*#__PURE__*/React.createElement("textarea", {
+    value: quoteTerms,
+    onChange: e => setQuoteTerms(e.target.value),
+    placeholder: "Enter one term per line:\n1. Payment within 15 days...\n2. ...",
+    style: {
+      width: "100%",
+      fontSize: 10,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 7px",
+      minHeight: 80,
+      resize: "vertical",
+      boxSizing: "border-box"
+    }
+  }), !useCustomTerms && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      fontStyle: "italic"
+    }
+  }, "Using global terms from Settings (", settings?.termsGeneral?.length || 0, " items)")), /*#__PURE__*/React.createElement(SHdr, {
+    title: "Additional Notes"
+  }), /*#__PURE__*/React.createElement("textarea", {
+    value: notes,
+    onChange: e => setNotes(e.target.value),
+    placeholder: "Additional notes...",
+    style: {
+      width: "100%",
+      fontSize: 11,
+      border: `1px solid ${BRD}`,
+      borderRadius: 5,
+      padding: "5px 7px",
+      background: WHT,
+      color: TXT,
+      minHeight: 50,
+      resize: "vertical",
+      boxSizing: "border-box"
+    }
+  }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      height: 16
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: "10px 12px",
+      borderTop: `1px solid ${BRD}`,
+      background: WHT,
+      flexShrink: 0
+    }
+  }, showSavedMsg && /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: "#D1FAE5",
+      color: GRN,
+      fontSize: 11,
+      fontWeight: 600,
+      padding: "4px 8px",
+      borderRadius: 5,
+      marginBottom: 6,
+      textAlign: "center"
+    }
+  }, "\u2713 Saved to History"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 6,
+      marginBottom: 6
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: saveToHistory,
+    style: {
+      flex: 1,
+      padding: "7px 0",
+      fontSize: 11,
+      fontWeight: 700,
+      background: TEAL,
+      color: WHT,
+      border: "none",
+      borderRadius: 6,
+      cursor: "pointer"
+    }
+  }, "\uD83D\uDCBE Save"), /*#__PURE__*/React.createElement("button", {
+    onClick: handleEmailDraft,
+    style: {
+      flex: 1,
+      padding: "7px 0",
+      fontSize: 11,
+      fontWeight: 700,
+      background: NAV2,
+      color: WHT,
+      border: "none",
+      borderRadius: 6,
+      cursor: "pointer"
+    }
+  }, "\u2709\uFE0F Email")), /*#__PURE__*/React.createElement("button", {
+    onClick: handlePrint,
+    style: {
+      width: "100%",
+      padding: "9px 0",
+      fontSize: 13,
+      fontWeight: 700,
+      background: ORG,
+      color: WHT,
+      border: "none",
+      borderRadius: 7,
+      cursor: "pointer"
+    }
+  }, "\uD83D\uDDA8 Print / Save as PDF"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 9,
+      color: MUT,
+      textAlign: "center",
+      marginTop: 3
+    }
+  }, "All pages will be printed \u2014 choose \"Save as PDF\""))), /*#__PURE__*/React.createElement("div", {
+    className: "pa",
+    style: {
+      flex: 1,
+      overflowY: "auto",
+      background: "#e0e3e8",
+      padding: "18px 22px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "np",
+    style: {
+      display: "flex",
+      justifyContent: "flex-end",
+      gap: 8,
+      marginBottom: 12
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: handleEmailDraft,
+    style: {
+      fontSize: 11,
+      padding: "5px 14px",
+      background: NAV2,
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer",
+      fontWeight: 600
+    }
+  }, "\u2709\uFE0F Email"), /*#__PURE__*/React.createElement("button", {
+    onClick: handlePrint,
+    style: {
+      fontSize: 11,
+      padding: "5px 14px",
+      background: NAV,
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer",
+      fontWeight: 600
+    }
+  }, "\uD83D\uDDA8 Print / Save as PDF")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: WHT,
+      maxWidth: 760,
+      margin: "0 auto",
+      boxShadow: "0 4px 24px rgba(0,0,0,0.12)",
+      borderRadius: 4,
+      padding: "14mm 14mm",
+      minHeight: 1020
+    }
+  }, /*#__PURE__*/React.createElement(QuoteDoc, {
+    client: client,
+    selIds: selIds,
+    qStates: qStates,
+    refNo: refNo,
+    date: date,
+    validUntil: validUntil,
+    issuedBy: issuedBy,
+    notes: notes,
+    tmpls: tmpls,
+    inventory: inventory,
+    settings: settings,
+    vessels: vessels,
+    clientSig: clientSig,
+    language: language,
+    kits: kits,
+    quoteTerms: useCustomTerms ? quoteTerms : "",
+    currency: currency
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      height: 28
+    }
+  })));
+}
+
+/* ═══ MAIN APP ═══ */
+function App() {
+  const [view, setView] = useState("quote");
+  const [inventory, setInventory] = useState(() => load("sl_inv2", DEFAULT_INVENTORY));
+  const [tmpls, setTmpls] = useState(() => load("sl_tmpls4", DEFAULT_TMPLS));
+  const [kits, setKits] = useState(() => load("sl_kits", DEFAULT_KITS));
+  const [clients, setClients] = useState(() => load("sl_clients", [{
+    id: "c1",
+    company: "Aegean Maritime Ltd",
+    address: "15 Poseidon Ave, Piraeus",
+    tel: "+30 210 4000000",
+    email: "ops@aegeanmaritime.com",
+    contacts: [{
+      id: "cc1",
+      name: "Nikos Papadopoulos",
+      title: "Technical Superintendent",
+      email: "n.papa@aegeanmaritime.com",
+      tel: "+30 6900000001"
+    }]
+  }]));
+  const [salespersons, setSalespersons] = useState(() => load("sl_salespersons", DEFAULT_SALESPERSONS));
+  const [settings, setSettings] = useState(() => load("sl_settings2", DEFAULT_SETTINGS));
+  const [history, setHistory] = useState(() => load("sl_history2", []));
+  const [quoteKey, setQuoteKey] = useState(0);
+  const loadRef = useRef(null);
+  useEffect(() => save("sl_inv2", inventory), [inventory]);
+  useEffect(() => save("sl_tmpls4", tmpls), [tmpls]);
+  useEffect(() => save("sl_kits", kits), [kits]);
+  useEffect(() => save("sl_clients", clients), [clients]);
+  useEffect(() => save("sl_salespersons", salespersons), [salespersons]);
+  useEffect(() => save("sl_settings2", settings), [settings]);
+  useEffect(() => save("sl_history2", history), [history]);
+  const handleLoadQuote = snapshot => {
+    setView("quote");
+    setQuoteKey(p => p + 1);
+  };
+  const nb = (v, label, icon, badge = null) => /*#__PURE__*/React.createElement("button", {
+    onClick: () => setView(v),
+    style: {
+      fontSize: 11,
+      padding: "7px 11px",
+      background: view === v ? ORG : "rgba(255,255,255,0.1)",
+      color: WHT,
+      border: "none",
+      borderRadius: 5,
+      cursor: "pointer",
+      fontWeight: view === v ? 700 : 400,
+      position: "relative",
+      display: "flex",
+      alignItems: "center",
+      gap: 4
+    }
+  }, /*#__PURE__*/React.createElement("span", null, icon), /*#__PURE__*/React.createElement("span", null, label), badge > 0 && /*#__PURE__*/React.createElement("span", {
+    style: {
+      position: "absolute",
+      top: 2,
+      right: 3,
+      background: RED,
+      color: WHT,
+      borderRadius: 8,
+      fontSize: 8,
+      padding: "0 3px",
+      fontWeight: 700,
+      minWidth: 14,
+      textAlign: "center"
+    }
+  }, badge));
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      height: "100vh",
+      overflow: "hidden"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "np",
+    style: {
+      background: NAV,
+      padding: "0 10px",
+      flexShrink: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: 3,
+      height: 44
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 13,
+      fontWeight: 700,
+      color: WHT,
+      marginRight: 8,
+      letterSpacing: 0.5,
+      flexShrink: 0
+    }
+  }, "SPECTRUMLABS ", /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: ORG
+    }
+  }, "S.A.")), nb("quote", "New Quote", "📄"), nb("history", "History", "🗂", history.length), nb("clients", "Clients", "👥"), nb("salespersons", "Sales Team", "🧑‍💼"), nb("templates", "Templates", "📋"), nb("inventory", "Inventory", "📦"), nb("kits", "Kits", "🧪"), nb("settings", "Settings", "⚙️"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginLeft: "auto",
+      fontSize: 10,
+      color: "rgba(255,255,255,0.4)"
+    }
+  }, inventory.length, " tests \xB7 ", tmpls.length, " templates \xB7 ", clients.length, " clients \xB7 ", salespersons.length, " staff")), /*#__PURE__*/React.createElement("div", {
+    style: {
+      flex: 1,
+      overflow: "hidden"
+    }
+  }, view === "quote" && /*#__PURE__*/React.createElement(QuoteView, {
+    key: quoteKey,
+    tmpls: tmpls,
+    inventory: inventory,
+    settings: settings,
+    setSettings: setSettings,
+    clients: clients,
+    kits: kits,
+    salespersons: salespersons,
+    history: history,
+    setHistory: setHistory
+  }), view === "history" && /*#__PURE__*/React.createElement(HistoryView, {
+    history: history,
+    setHistory: setHistory,
+    onLoad: handleLoadQuote
+  }), view === "clients" && /*#__PURE__*/React.createElement(ClientsView, {
+    clients: clients,
+    setClients: setClients
+  }), view === "salespersons" && /*#__PURE__*/React.createElement(SalespersonsView, {
+    salespersons: salespersons,
+    setSalespersons: setSalespersons
+  }), view === "templates" && /*#__PURE__*/React.createElement(TemplatesView, {
+    tmpls: tmpls,
+    setTmpls: setTmpls,
+    inventory: inventory
+  }), view === "inventory" && /*#__PURE__*/React.createElement(InventoryView, {
+    inventory: inventory,
+    setInventory: setInventory
+  }), view === "kits" && /*#__PURE__*/React.createElement(KitInventoryView, {
+    kits: kits,
+    setKits: setKits,
+    tmpls: tmpls
+  }), view === "settings" && /*#__PURE__*/React.createElement(SettingsView, {
+    settings: settings,
+    setSettings: setSettings
+  })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(/*#__PURE__*/React.createElement(App, null));
+</script></body></html>
